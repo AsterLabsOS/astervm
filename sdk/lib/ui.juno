@@ -19,6 +19,7 @@ import { kind as __vm_kind, ui as __runtime_ui } from "os:runtime";
 
 type __UiComponent = (Map<string, any>, any) => any;
 type __UiCallback = () => any;
+type __UiKeyCallback = (string) => any;
 
 
 
@@ -56,6 +57,9 @@ function __ui_runtime(): Map<string, any> {
     runtime.set("memos", new Map<string, any>());
     runtime.set("refs", new Map<string, any>());
     runtime.set("handlers", new Map<string, any>());
+    runtime.set("key_handlers", new Map<string, any>());
+    runtime.set("focusables", new Map<string, any>());
+    runtime.set("focus_id", "");
     runtime.set("next_event", 1);
   }
   return runtime;
@@ -319,14 +323,33 @@ function __ui_materialize(node: any): any {
     element.set("children", __ui_materialize(children));
   }
   const props: Map<string, any> = element.get("props");
-  const handler = props.get("onClick");
-  if (handler != null && __ui_is_function(handler)) {
+  const click = props.get("onClick");
+  const keydown = props.get("onKeyDown");
+  if (
+    (click != null && __ui_is_function(click)) ||
+    (keydown != null && __ui_is_function(keydown))
+  ) {
     const runtime = __ui_runtime();
     const id: number = runtime.get("next_event") ?? 1;
     runtime.set("next_event", id + 1);
+    const key = `${id}`;
     const handlers: Map<string, any> = runtime.get("handlers");
-    handlers.set(`${id}`, handler);
-    props.set("event", `${id}`);
+    if (click != null && __ui_is_function(click)) {
+      handlers.set(key, click);
+    }
+    const key_handlers: Map<string, any> = runtime.get("key_handlers");
+    if (keydown != null && __ui_is_function(keydown)) {
+      key_handlers.set(key, keydown);
+    }
+    props.set("event", key);
+    const focus_id: string = runtime.get("focus_id") ?? "";
+    if (focus_id == key) {
+      props.set("focused", true);
+    }
+    const focusables: Map<string, any> = runtime.get("focusables");
+    const count: number = focusables.get("length") ?? 0;
+    focusables.set(`${count}`, key);
+    focusables.set("length", count + 1);
   }
   return element;
 }
@@ -341,6 +364,8 @@ function __ui_render_root(): void {
   runtime.set("rendering", true);
   runtime.set("hook_index", 0);
   runtime.set("handlers", new Map<string, any>());
+  runtime.set("key_handlers", new Map<string, any>());
+  runtime.set("focusables", new Map<string, any>());
   runtime.set("next_event", 1);
   const root = runtime.get("root");
   const tree = __ui_materialize(root);
@@ -381,6 +406,27 @@ export function run(root: any): void {
   }
 }
 
+function __ui_focus_next(): void {
+  const runtime = __ui_runtime();
+  const focusables: Map<string, any> = runtime.get("focusables");
+  const count: number = focusables.get("length") ?? 0;
+  if (count == 0) {
+    return;
+  }
+  const current: string = runtime.get("focus_id") ?? "";
+  let index = -1;
+  let position = 0;
+  while (position < count) {
+    if (`${focusables.get(`${position}`)}` == current) {
+      index = position;
+    }
+    position += 1;
+  }
+  const next = (index + 1) % count;
+  runtime.set("focus_id", `${focusables.get(`${next}`)}`);
+  __ui_render_root();
+}
+
 function __ui_dispatch(event: any): void {
   if (!__ui_is_array(event)) {
     return;
@@ -390,15 +436,46 @@ function __ui_dispatch(event: any): void {
     return;
   }
   const kind: string = list[0];
-  const id: string = list[1];
-  if (kind != "click" || id == "") {
+  const value: string = list[1];
+  const runtime = __ui_runtime();
+  if (kind == "click") {
+    if (value == "") {
+      return;
+    }
+    runtime.set("focus_id", value);
+    const handlers: Map<string, any> = runtime.get("handlers");
+    const handler = handlers.get(value);
+    if (handler != null && __ui_is_function(handler)) {
+      const callback: __UiCallback = handler;
+      callback();
+    }
+    __ui_render_root();
     return;
   }
-  const runtime = __ui_runtime();
-  const handlers: Map<string, any> = runtime.get("handlers");
-  const handler = handlers.get(id);
-  if (handler != null && __ui_is_function(handler)) {
-    const callback: __UiCallback = handler;
-    callback();
+  if (kind != "key") {
+    return;
   }
+  if (value == "tab") {
+    __ui_focus_next();
+    return;
+  }
+  const focus_id: string = runtime.get("focus_id") ?? "";
+  if (focus_id == "") {
+    return;
+  }
+  const key_handlers: Map<string, any> = runtime.get("key_handlers");
+  const key_handler = key_handlers.get(focus_id);
+  if (key_handler != null && __ui_is_function(key_handler)) {
+    const callback: __UiKeyCallback = key_handler;
+    callback(value);
+  }
+  if (value == "enter" || value == " ") {
+    const handlers: Map<string, any> = runtime.get("handlers");
+    const handler = handlers.get(focus_id);
+    if (handler != null && __ui_is_function(handler)) {
+      const callback: __UiCallback = handler;
+      callback();
+    }
+  }
+  __ui_render_root();
 }
