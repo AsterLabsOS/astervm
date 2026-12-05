@@ -118,8 +118,9 @@ The platform's Rust renderer (`aster-ui` plus `aster-css`) lays out every
 top-level `<Window>` independently, applies selectors and the cascade, and the
 compositor paints them back-to-front. Layout supports block, flex, and grid
 (fixed, percentage, `fr` and `auto` tracks, `repeat()`, `minmax()`, column/row
-spans, and gaps). Media queries are evaluated against each window's content size.
-Covered pixels are clipped and fully covered windows are
+spans, and gaps). Media queries are evaluated against each window's content size,
+and custom properties (`--name` / `var()`) inherit through the tree with
+fallbacks. Covered pixels are clipped and fully covered windows are
 skipped; the menu bar and dock are drawn above them.
 `Window` accepts explicit `x`, `y`, `width`, and `height` frame coordinates;
 without them a single window fills the desktop and multiple windows cascade.
