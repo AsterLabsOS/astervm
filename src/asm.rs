@@ -85,6 +85,10 @@ impl Assembler {
         self.op(op, rd, ra, rb, 0);
     }
 
+    pub fn string_slice(&mut self, dest: u8, string: u8, start: u8, end: u8) {
+        self.op(Op::StringSlice, dest, string, start, end);
+    }
+
     pub fn select(&mut self, rd: u8, condition: u8, if_true: u8, if_false: u8) {
         self.op(Op::Select, rd, condition, if_true, if_false);
     }

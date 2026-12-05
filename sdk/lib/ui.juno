@@ -20,6 +20,7 @@ import { kind as __vm_kind, ui as __runtime_ui } from "os:runtime";
 type __UiComponent = (Map<string, any>, any) => any;
 type __UiCallback = () => any;
 type __UiKeyCallback = (string) => any;
+type __UiValueCallback = (string) => any;
 
 
 
@@ -44,6 +45,14 @@ function __ui_is_map(value: any): boolean {
   return __ui_kind_of(value) == 11;
 }
 
+function __ui_is_input_tag(tag: any): boolean {
+  if (__ui_is_function(tag)) {
+    return false;
+  }
+  const name: string = `${tag}`;
+  return name == "input" || name == "Input";
+}
+
 function __ui_runtime(): Map<string, any> {
   const runtime: Map<string, any> = __runtime_ui();
   if (!runtime.has("root")) {
@@ -59,6 +68,8 @@ function __ui_runtime(): Map<string, any> {
     runtime.set("handlers", new Map<string, any>());
     runtime.set("key_handlers", new Map<string, any>());
     runtime.set("focusables", new Map<string, any>());
+    runtime.set("inputs", new Map<string, any>());
+    runtime.set("input_values", new Map<string, any>());
     runtime.set("focus_id", "");
     runtime.set("next_event", 1);
   }
@@ -294,6 +305,74 @@ function __ui_run_effects(): void {
 // Resolve function components recursively and submit one materialized tree.
 // Child components are evaluated here, in tree order, so hooks stay in a
 // stable order across renders.
+function __ui_register_input(
+  element: Map<string, any>,
+  props: Map<string, any>,
+  key: string
+): void {
+  const runtime = __ui_runtime();
+  const inputs: Map<string, any> = runtime.get("inputs");
+  const record = new Map<string, any>();
+  const element_key: string = `${element.get("key") ?? ""}`;
+  const state_key = element_key != "" ? element_key : key;
+  record.set("state", state_key);
+  const provided = props.get("value");
+  let current = "";
+  if (provided != null) {
+    current = `${provided}`;
+  } else {
+    const values: Map<string, any> = runtime.get("input_values");
+    const saved = values.get(state_key);
+    if (saved != null) {
+      current = `${saved}`;
+    }
+  }
+  record.set("value", current);
+  props.set("value", current);
+  const placeholder = props.get("placeholder");
+  if (placeholder != null) {
+    record.set("placeholder", `${placeholder}`);
+  }
+  const change = props.get("onChange");
+  if (change != null && __ui_is_function(change)) {
+    record.set("change", change);
+  }
+  inputs.set(key, record);
+}
+
+function __ui_register_event(
+  element: Map<string, any>,
+  props: Map<string, any>,
+  click: any,
+  keydown: any,
+  is_input: boolean
+): void {
+  const runtime = __ui_runtime();
+  const id: number = runtime.get("next_event") ?? 1;
+  runtime.set("next_event", id + 1);
+  const key = `${id}`;
+  if (click != null && __ui_is_function(click)) {
+    const handlers: Map<string, any> = runtime.get("handlers");
+    handlers.set(key, click);
+  }
+  if (keydown != null && __ui_is_function(keydown)) {
+    const key_handlers: Map<string, any> = runtime.get("key_handlers");
+    key_handlers.set(key, keydown);
+  }
+  props.set("event", key);
+  const focus_id: string = runtime.get("focus_id") ?? "";
+  if (focus_id == key) {
+    props.set("focused", true);
+  }
+  const focusables: Map<string, any> = runtime.get("focusables");
+  const count: number = focusables.get("length") ?? 0;
+  focusables.set(`${count}`, key);
+  focusables.set("length", count + 1);
+  if (is_input) {
+    __ui_register_input(element, props, key);
+  }
+}
+
 function __ui_materialize(node: any): any {
   if (node == null) {
     return null;
@@ -325,31 +404,13 @@ function __ui_materialize(node: any): any {
   const props: Map<string, any> = element.get("props");
   const click = props.get("onClick");
   const keydown = props.get("onKeyDown");
+  const is_input = __ui_is_input_tag(tag);
   if (
+    is_input ||
     (click != null && __ui_is_function(click)) ||
     (keydown != null && __ui_is_function(keydown))
   ) {
-    const runtime = __ui_runtime();
-    const id: number = runtime.get("next_event") ?? 1;
-    runtime.set("next_event", id + 1);
-    const key = `${id}`;
-    const handlers: Map<string, any> = runtime.get("handlers");
-    if (click != null && __ui_is_function(click)) {
-      handlers.set(key, click);
-    }
-    const key_handlers: Map<string, any> = runtime.get("key_handlers");
-    if (keydown != null && __ui_is_function(keydown)) {
-      key_handlers.set(key, keydown);
-    }
-    props.set("event", key);
-    const focus_id: string = runtime.get("focus_id") ?? "";
-    if (focus_id == key) {
-      props.set("focused", true);
-    }
-    const focusables: Map<string, any> = runtime.get("focusables");
-    const count: number = focusables.get("length") ?? 0;
-    focusables.set(`${count}`, key);
-    focusables.set("length", count + 1);
+    __ui_register_event(element, props, click, keydown, is_input);
   }
   return element;
 }
@@ -366,6 +427,7 @@ function __ui_render_root(): void {
   runtime.set("handlers", new Map<string, any>());
   runtime.set("key_handlers", new Map<string, any>());
   runtime.set("focusables", new Map<string, any>());
+  runtime.set("inputs", new Map<string, any>());
   runtime.set("next_event", 1);
   const root = runtime.get("root");
   const tree = __ui_materialize(root);
@@ -427,6 +489,39 @@ function __ui_focus_next(): void {
   __ui_render_root();
 }
 
+function __ui_edit_input(focus_id: string, value: string): void {
+  const runtime = __ui_runtime();
+  const inputs: Map<string, any> = runtime.get("inputs");
+  const input = inputs.get(focus_id);
+  if (input == null) {
+    return;
+  }
+  const record: Map<string, any> = input;
+  const current: string = `${record.get("value") ?? ""}`;
+  let next: string = current;
+  let edited = false;
+  if (value == "backspace") {
+    if (current.length > 0) {
+      next = current.substring(0, current.length - 1);
+      edited = true;
+    }
+  } else if (value.length == 1) {
+    next = current + value;
+    edited = true;
+  }
+  if (!edited) {
+    return;
+  }
+  record.set("value", next);
+  const values: Map<string, any> = runtime.get("input_values");
+  values.set(`${record.get("state")}`, next);
+  const change = record.get("change");
+  if (change != null && __ui_is_function(change)) {
+    const callback: __UiValueCallback = change;
+    callback(next);
+  }
+}
+
 function __ui_dispatch(event: any): void {
   if (!__ui_is_array(event)) {
     return;
@@ -469,6 +564,7 @@ function __ui_dispatch(event: any): void {
     const callback: __UiKeyCallback = key_handler;
     callback(value);
   }
+  __ui_edit_input(focus_id, value);
   if (value == "enter" || value == " ") {
     const handlers: Map<string, any> = runtime.get("handlers");
     const handler = handlers.get(focus_id);

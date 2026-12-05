@@ -378,6 +378,34 @@ fn runs_linear_memory_strings_arrays_and_structs() {
 }
 
 #[test]
+fn runs_string_slices() {
+    let mut asm = Assembler::new();
+    let (offset, length) = asm.string("hello");
+    asm.const_i32(0, offset as i32);
+    asm.const_i32(1, length as i32);
+    asm.string_new(2, 0, 1);
+    // "hello"[1..4] == "ell"
+    asm.const_i32(3, 1);
+    asm.const_i32(4, 4);
+    asm.string_slice(5, 2, 3, 4);
+    asm.reg(Op::StringLen, 0, 5);
+    asm.ret();
+    let (code, data) = asm.finish();
+
+    let mut builder = ModuleBuilder::new();
+    let signature = builder.type_function(&[], Some(Type::I32));
+    let function = builder.function(signature, 6);
+    builder.code(function, code);
+    builder.export("main", function);
+    builder.memory(1, 1);
+    builder.data(data);
+    let module = Module::parse(&builder.build()).expect("module");
+
+    let (result, _) = run(module, &manifest_with(""), false);
+    assert_eq!(result, Ok(3));
+}
+
+#[test]
 fn baseline_capability_is_granted_for_declared_ui() {
     let mut builder = ModuleBuilder::new();
     let ui_signature = builder.type_function(&[], Some(Type::I32));
