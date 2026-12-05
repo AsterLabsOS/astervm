@@ -839,6 +839,31 @@ fn vm_collects_dropped_strings_before_the_heap_limit() {
 }
 
 #[test]
+fn manual_modules_reject_managed_heap_operations() {
+    let mut asm = Assembler::new();
+    let (offset, length) = asm.string("x");
+    asm.const_i32(0, offset as i32);
+    asm.const_i32(1, length as i32);
+    asm.string_new(2, 0, 1);
+    asm.const_i32(0, 0);
+    asm.ret();
+    let (code, data) = asm.finish();
+
+    let mut module = ModuleBuilder::new();
+    let signature = module.type_function(&[], Some(Type::I32));
+    let function = module.function(signature, 3);
+    module.code(function, code);
+    module.export("main", function);
+    module.memory(1, 1);
+    module.data(data);
+    let module = Module::parse(&module.build()).expect("module");
+    assert!(matches!(
+        Vm::new(module, Limits::default()),
+        Err(VmError::Unsupported(_))
+    ));
+}
+
+#[test]
 fn heap_collects_unreachable_objects_and_reuses_slots() {
     let mut heap = Heap::new(8);
     let first = heap.string_ref("first").expect("first");

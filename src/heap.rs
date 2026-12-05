@@ -151,8 +151,9 @@ impl Heap {
         self.live = live;
         // Do not collect again until the live set has grown meaningfully. If
         // every slot is still live this parks at the hard limit.
+        let slack = (self.limit / 8).max(16);
         self.next_gc = live
-            .saturating_add(self.limit / 8)
+            .saturating_add(slack)
             .min(self.limit)
             .max(live);
     }
