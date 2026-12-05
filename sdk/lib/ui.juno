@@ -654,31 +654,41 @@ function __ui_edit_input(focus_id: string, value: string): void {
     caret = current.length;
   } else if (value == "backspace") {
     if (start != end) {
-      next = current.substring(0, start) + current.substring(end);
+      const head: string = current.substring(0, start);
+      const tail: string = current.substring(end);
+      next = head + tail;
       caret = start;
       anchor = start;
       edited = true;
     } else if (caret > 0) {
-      next = current.substring(0, caret - 1) + current.substring(caret);
+      const head: string = current.substring(0, caret - 1);
+      const tail: string = current.substring(caret);
+      next = head + tail;
       caret -= 1;
       anchor = caret;
       edited = true;
     }
   } else if (value == "delete") {
     if (start != end) {
-      next = current.substring(0, start) + current.substring(end);
+      const head: string = current.substring(0, start);
+      const tail: string = current.substring(end);
+      next = head + tail;
       caret = start;
       anchor = start;
       edited = true;
     } else if (caret < current.length) {
-      next = current.substring(0, caret) + current.substring(caret + 1);
+      const head: string = current.substring(0, caret);
+      const tail: string = current.substring(caret + 1);
+      next = head + tail;
       edited = true;
     }
   } else if (value == "ctrl+c" || value == "ctrl+x") {
     if (start != end) {
       runtime.set("clipboard", current.substring(start, end));
       if (value == "ctrl+x") {
-        next = current.substring(0, start) + current.substring(end);
+        const head: string = current.substring(0, start);
+        const tail: string = current.substring(end);
+        next = head + tail;
         caret = start;
         anchor = start;
         edited = true;
@@ -687,13 +697,17 @@ function __ui_edit_input(focus_id: string, value: string): void {
   } else if (value == "ctrl+v") {
     const clip: string = `${runtime.get("clipboard") ?? ""}`;
     if (clip.length > 0) {
-      next = current.substring(0, start) + clip + current.substring(end);
+      const head: string = current.substring(0, start);
+      const tail: string = current.substring(end);
+      next = head + clip + tail;
       caret = start + clip.length;
       anchor = caret;
       edited = true;
     }
   } else if (value.length == 1) {
-    next = current.substring(0, start) + value + current.substring(end);
+    const head: string = current.substring(0, start);
+    const tail: string = current.substring(end);
+    next = head + value + tail;
     caret = start + value.length;
     anchor = caret;
     edited = true;
