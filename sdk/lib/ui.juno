@@ -72,6 +72,7 @@ function __ui_runtime(): Map<string, any> {
     runtime.set("input_values", new Map<string, any>());
     runtime.set("input_carets", new Map<string, any>());
     runtime.set("focus_id", "");
+    runtime.set("app_focused", false);
     runtime.set("next_event", 1);
   }
   return runtime;
@@ -379,7 +380,8 @@ function __ui_register_event(
   }
   props.set("event", key);
   const focus_id: string = runtime.get("focus_id") ?? "";
-  if (focus_id == key) {
+  const app_focused: boolean = runtime.get("app_focused") ?? false;
+  if (app_focused && focus_id == key) {
     props.set("focused", true);
   }
   const focusables: Map<string, any> = runtime.get("focusables");
@@ -579,6 +581,14 @@ function __ui_dispatch_event(event: any): void {
   const kind: string = list[0];
   const value: string = list[1];
   const runtime = __ui_runtime();
+  if (kind == "focus") {
+    runtime.set("app_focused", true);
+    return;
+  }
+  if (kind == "blur") {
+    runtime.set("app_focused", false);
+    return;
+  }
   if (kind == "click") {
     if (value == "") {
       return;
