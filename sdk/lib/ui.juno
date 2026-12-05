@@ -596,6 +596,7 @@ function __ui_dispatch_event(event: any): void {
     return;
   }
   if (kind == "click") {
+    runtime.set("app_focused", true);
     if (value == "") {
       return;
     }
