@@ -114,9 +114,11 @@ Hooks: `useState` (returns a tuple `[value, setter]`), `useEffect`, `useMemo`,
 
 The framework evaluates function components and hooks into one materialized
 tree and submits it with `ui.tree`; `styleSheet(css)` installs the app's CSS.
-The platform's Rust renderer (`aster-ui` plus `aster-css`) lays out every
-top-level `<Window>` independently, applies selectors and the cascade, and the
-compositor paints them back-to-front. Layout supports block, flex, and grid
+`render(root)` draws once. `run(root)` keeps the app alive: it blocks on
+`ui.wait_event`, hit-tests the last layout, dispatches `onClick` handlers, and
+re-renders when state changes. The platform's Rust renderer (`aster-ui` plus
+`aster-css`) lays out every top-level `<Window>` independently, applies
+selectors and the cascade, and the compositor paints them back-to-front. Layout supports block, flex, and grid
 (fixed, percentage, `fr` and `auto` tracks, `repeat()`, `minmax()`, column/row
 spans, and gaps). Media queries are evaluated against each window's content size,
 custom properties (`--name` / `var()`) inherit through the tree with fallbacks,

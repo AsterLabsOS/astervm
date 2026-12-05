@@ -117,6 +117,7 @@ impl Platform for DesktopHost {
                 }
                 Ok(Value::Unit)
             }
+            HostOp::UiWaitEvent => Ok(Value::Ref(0)),
             HostOp::UiClear => {
                 if self.ui_log {
                     eprintln!("[ui] clear");

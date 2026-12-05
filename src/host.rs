@@ -100,6 +100,7 @@ pub enum HostOp {
     UiWindow,
     UiTree,
     UiStylesheet,
+    UiWaitEvent,
     UiClear,
     UiFillRect,
     UiFillRoundRect,
@@ -226,6 +227,12 @@ pub fn resolve(interface: &str, method: &str) -> Option<HostSpec> {
             Some(PERMISSION_UI_WINDOW),
             1,
             HostResult::Unit,
+        ),
+        ("aster.ui", "wait_event") => (
+            HostOp::UiWaitEvent,
+            Some(PERMISSION_UI_WINDOW),
+            0,
+            HostResult::AnyRef,
         ),
         ("aster.ui", "clear") => (
             HostOp::UiClear,

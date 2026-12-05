@@ -3,8 +3,8 @@
 // Pure Juno. JSX lowers to `AsterUI.createElement`; every app imports the
 // namespace from this module. The renderer turns a tree of intrinsic elements
 // (`Window`, `View`, `Text`, `Button`, `Fragment`) into a retained scene of
-// top-level windows and submits it once. The platform compositor paints the
-// scene back-to-front, culls covered windows, and draws the shell chrome above.
+// top-level windows and submits it once. `run` keeps the app alive, waiting for
+// host events and re-rendering when state changes.
 //
 // The first milestone is deliberately small but real: function components,
 // useState/useEffect/useMemo/useRef, and a Window-rooted renderer.
@@ -12,6 +12,7 @@
 import {
   tree as __ui_tree,
   stylesheet as __ui_stylesheet,
+  wait_event as __ui_wait_event,
   present as __ui_present
 } from "os:ui";
 import { kind as __vm_kind, ui as __runtime_ui } from "os:runtime";
@@ -54,6 +55,8 @@ function __ui_runtime(): Map<string, any> {
     runtime.set("effect_count", 0);
     runtime.set("memos", new Map<string, any>());
     runtime.set("refs", new Map<string, any>());
+    runtime.set("handlers", new Map<string, any>());
+    runtime.set("next_event", 1);
   }
   return runtime;
 }
@@ -315,6 +318,16 @@ function __ui_materialize(node: any): any {
   if (children != null) {
     element.set("children", __ui_materialize(children));
   }
+  const props: Map<string, any> = element.get("props");
+  const handler = props.get("onClick");
+  if (handler != null && __ui_is_function(handler)) {
+    const runtime = __ui_runtime();
+    const id: number = runtime.get("next_event") ?? 1;
+    runtime.set("next_event", id + 1);
+    const handlers: Map<string, any> = runtime.get("handlers");
+    handlers.set(`${id}`, handler);
+    props.set("event", `${id}`);
+  }
   return element;
 }
 
@@ -327,6 +340,8 @@ function __ui_render_root(): void {
   }
   runtime.set("rendering", true);
   runtime.set("hook_index", 0);
+  runtime.set("handlers", new Map<string, any>());
+  runtime.set("next_event", 1);
   const root = runtime.get("root");
   const tree = __ui_materialize(root);
   __ui_tree(tree);
@@ -350,4 +365,40 @@ export function render(root: any): void {
 /// is laid out and painted with this sheet; call it before `render`.
 export function styleSheet(css: string): void {
   __ui_stylesheet(css);
+}
+
+/// Render once, then dispatch host events until the platform returns null.
+export function run(root: any): void {
+  const runtime = __ui_runtime();
+  runtime.set("root", root);
+  __ui_render_root();
+  while (true) {
+    const event = __ui_wait_event();
+    if (event == null || __ui_kind_of(event) == 5) {
+      return;
+    }
+    __ui_dispatch(event);
+  }
+}
+
+function __ui_dispatch(event: any): void {
+  if (!__ui_is_array(event)) {
+    return;
+  }
+  const list: any[] = event;
+  if (list.length < 2) {
+    return;
+  }
+  const kind: string = list[0];
+  const id: string = list[1];
+  if (kind != "click" || id == "") {
+    return;
+  }
+  const runtime = __ui_runtime();
+  const handlers: Map<string, any> = runtime.get("handlers");
+  const handler = handlers.get(id);
+  if (handler != null && __ui_is_function(handler)) {
+    const callback: __UiCallback = handler;
+    callback();
+  }
 }
