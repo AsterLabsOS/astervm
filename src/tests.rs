@@ -74,6 +74,12 @@ fn run(module: Module, manifest: &str, allow: bool) -> (Result<i32, VmError>, Te
     (result, host)
 }
 
+fn builder() -> ModuleBuilder {
+    let mut builder = ModuleBuilder::new();
+    builder.managed_heap();
+    builder
+}
+
 fn manifest_with(permissions: &str) -> String {
     let mut text = String::from(
         "manifest-version = 1\n\
@@ -95,7 +101,7 @@ fn return_42_module() -> Module {
     asm.ret();
     let (code, data) = asm.finish();
 
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let signature = builder.type_function(&[], Some(Type::I32));
     let function = builder.function(signature, 2);
     builder.code(function, code);
@@ -128,7 +134,7 @@ fn runs_an_integer_loop() {
     asm.ret();
     let (code, data) = asm.finish();
 
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let signature = builder.type_function(&[], Some(Type::I32));
     let function = builder.function(signature, 8);
     builder.code(function, code);
@@ -156,7 +162,7 @@ fn runs_spawn_and_await() {
     let (main_code, mut data) = main.finish();
     data.extend(worker_data);
 
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let signature = builder.type_function(&[], Some(Type::I32));
     let worker = builder.function(signature, 2);
     let main = builder.function(signature, 4);
@@ -192,7 +198,7 @@ fn cancels_a_pending_task() {
     let (main_code, mut data) = main.finish();
     data.extend(worker_data);
 
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let signature = builder.type_function(&[], Some(Type::I32));
     let worker = builder.function(signature, 2);
     let main = builder.function(signature, 4);
@@ -222,7 +228,7 @@ fn runs_maps_and_nullish_values() {
     asm.ret();
     let (code, data) = asm.finish();
 
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let signature = builder.type_function(&[], Some(Type::I32));
     let main = builder.function(signature, 8);
     builder.code(main, code);
@@ -253,7 +259,7 @@ fn runs_closure_calls() {
     let (main_code, mut data) = main.finish();
     data.extend(callee_data);
 
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let callee_sig = builder.type_function(&[Type::AnyRef, Type::I32], Some(Type::I32));
     let main_sig = builder.type_function(&[], Some(Type::I32));
     let callee = builder.function(callee_sig, 4);
@@ -288,7 +294,7 @@ fn runs_relaxed_arguments_and_arg_at() {
     let (main_code, mut data) = main.finish();
     data.extend(callee_data);
 
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let callee_sig = builder.type_function(&[Type::I32], Some(Type::I32));
     let main_sig = builder.type_function(&[], Some(Type::I32));
     let callee = builder.function(callee_sig, 4);
@@ -317,7 +323,7 @@ fn runs_throw_and_catch() {
     asm.ret();
     let (code, data) = asm.finish();
 
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let signature = builder.type_function(&[], Some(Type::I32));
     let main = builder.function(signature, 4);
     builder.code(main, code);
@@ -362,7 +368,7 @@ fn runs_linear_memory_strings_arrays_and_structs() {
     asm.ret();
     let (code, data) = asm.finish();
 
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let signature = builder.type_function(&[], Some(Type::I32));
     let struct_type = builder.type_struct(&[Type::I32]);
     assert_eq!(struct_type, 1);
@@ -392,7 +398,7 @@ fn runs_string_slices() {
     asm.ret();
     let (code, data) = asm.finish();
 
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let signature = builder.type_function(&[], Some(Type::I32));
     let function = builder.function(signature, 6);
     builder.code(function, code);
@@ -407,7 +413,7 @@ fn runs_string_slices() {
 
 #[test]
 fn baseline_capability_is_granted_for_declared_ui() {
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let ui_signature = builder.type_function(&[], Some(Type::I32));
     let main_signature = builder.type_function(&[], Some(Type::I32));
     builder.import("aster.ui", "width", ui_signature, 1);
@@ -432,7 +438,7 @@ fn baseline_capability_is_granted_for_declared_ui() {
 
 #[test]
 fn sensitive_capability_asks_once_then_runs() {
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let notify_signature = builder.type_function(&[Type::String, Type::String], Some(Type::Unit));
     let main_signature = builder.type_function(&[], Some(Type::I32));
     builder.import("aster.notify", "post", notify_signature, 1);
@@ -468,7 +474,7 @@ fn sensitive_capability_asks_once_then_runs() {
 
 #[test]
 fn denial_is_a_typed_host_error() {
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let notify_signature = builder.type_function(&[Type::String, Type::String], Some(Type::Unit));
     let main_signature = builder.type_function(&[], Some(Type::I32));
     builder.import("aster.notify", "post", notify_signature, 1);
@@ -495,7 +501,7 @@ fn denial_is_a_typed_host_error() {
 
 #[test]
 fn undeclared_capability_never_prompts() {
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let notify_signature = builder.type_function(&[Type::String, Type::String], Some(Type::Unit));
     let main_signature = builder.type_function(&[], Some(Type::I32));
     builder.import("aster.notify", "post", notify_signature, 1);
@@ -520,7 +526,7 @@ fn undeclared_capability_never_prompts() {
 
 #[test]
 fn verifier_rejects_an_out_of_range_register() {
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let signature = builder.type_function(&[], Some(Type::I32));
     let function = builder.function(signature, 2);
     // i32.add r0, r0, r9 with register_count = 2.
@@ -630,7 +636,7 @@ fn module_bytes() -> Vec<u8> {
     asm.const_i32(0, 42);
     asm.ret();
     let (code, data) = asm.finish();
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let signature = builder.type_function(&[], Some(Type::I32));
     let function = builder.function(signature, 2);
     builder.code(function, code);
@@ -708,7 +714,7 @@ fn prompt_budget_is_bounded() {
 
 #[test]
 fn host_call_quota_is_enforced() {
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let ui_signature = builder.type_function(&[], Some(Type::I32));
     let main_signature = builder.type_function(&[], Some(Type::I32));
     builder.import("aster.ui", "width", ui_signature, 1);
@@ -792,6 +798,66 @@ fn heap_tracks_live_objects_and_enforces_its_limit() {
 }
 
 #[test]
+fn vm_collects_dropped_strings_before_the_heap_limit() {
+    let mut asm = Assembler::new();
+    let (offset, length) = asm.string("garbage");
+    let mut index = 0;
+    while index < 200 {
+        asm.const_i32(0, offset as i32);
+        asm.const_i32(1, length as i32);
+        asm.string_new(2, 0, 1);
+        index += 1;
+    }
+    asm.const_i32(0, 0);
+    asm.ret();
+    let (code, data) = asm.finish();
+
+    let mut module = builder();
+    let signature = module.type_function(&[], Some(Type::I32));
+    let function = module.function(signature, 3);
+    module.code(function, code);
+    module.export("main", function);
+    module.memory(1, 1);
+    module.data(data);
+    let module = Module::parse(&module.build()).expect("module");
+
+    let manifest = manifest::parse(&manifest_with("")).expect("manifest");
+    let mut capabilities = CapabilitySet::from_manifest(&manifest);
+    let mut host = TestHost::new(true);
+    let mut vm = Vm::new(
+        module,
+        Limits {
+            fuel: 100_000,
+            max_call_depth: 64,
+            max_heap_objects: 8,
+            max_host_calls: 0,
+        },
+    )
+    .expect("vm");
+    let result = vm.run("main", &mut capabilities, &mut host);
+    assert_eq!(result, Ok(0));
+}
+
+#[test]
+fn heap_collects_unreachable_objects_and_reuses_slots() {
+    let mut heap = Heap::new(8);
+    let first = heap.string_ref("first").expect("first");
+    let second = heap.string_ref("second").expect("second");
+    heap.collect(&[Value::Ref(first)]);
+    assert_eq!(heap.len(), 1);
+    assert_eq!(heap.string(first).unwrap(), "first");
+    assert!(heap.get(second).is_err());
+
+    let reused = heap.string_ref("third").expect("third");
+    assert_eq!(reused, second);
+    assert_eq!(heap.string(reused).unwrap(), "third");
+
+    heap.collect(&[]);
+    assert!(heap.is_empty());
+    assert!(heap.get(reused).is_err());
+}
+
+#[test]
 fn linear_memory_copy_handles_overlap_without_extra_allocation() {
     let mut memory = LinearMemory::new(1, 1).expect("memory");
     memory.write(0, b"ABCD").expect("write");
@@ -827,7 +893,7 @@ fn welcome_fixture_verifies_and_reaches_the_display() {
 }
 
 fn fs_read_module() -> Module {
-    let mut builder = ModuleBuilder::new();
+    let mut builder = builder();
     let import_signature = builder.type_function(&[Type::String], Some(Type::String));
     let main_signature = builder.type_function(&[], Some(Type::I32));
     builder.import("aster.fs", "readFileSync", import_signature, 1);

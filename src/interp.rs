@@ -48,6 +48,71 @@ struct Handler {
     target: usize,
 }
 
+fn uses_managed_values(module: &Module) -> bool {
+    use crate::format::{Type, TypeDef};
+    use crate::isa::Op;
+
+    fn managed_type(ty: &Type) -> bool {
+        matches!(
+            ty,
+            Type::String
+                | Type::Bytes
+                | Type::AnyRef
+                | Type::Ref(_)
+                | Type::Array(_)
+                | Type::Map(_, _)
+                | Type::Task(_)
+                | Type::Function(_)
+        )
+    }
+
+    for import in &module.imports {
+        if let Some(TypeDef::Function(signature)) = module.types.get(import.type_index as usize) {
+            if signature.params.iter().any(managed_type)
+                || signature.result.as_ref().is_some_and(managed_type)
+            {
+                return true;
+            }
+        }
+    }
+
+    module.codes.iter().flatten().any(|instr| {
+        matches!(
+            instr.op,
+            Op::StructNew
+                | Op::StructGet
+                | Op::StructSet
+                | Op::ArrayNew
+                | Op::ArrayLen
+                | Op::ArrayGet
+                | Op::ArraySet
+                | Op::StringNew
+                | Op::StringLen
+                | Op::StringConcat
+                | Op::StringEq
+                | Op::StringByteAt
+                | Op::StringSlice
+                | Op::MapNew
+                | Op::MapGet
+                | Op::MapSet
+                | Op::MapHas
+                | Op::MapDelete
+                | Op::MapLen
+                | Op::MapKeyAt
+                | Op::MapValueAt
+                | Op::RefIsNull
+                | Op::RefEq
+                | Op::RefFunc
+                | Op::ClosureNew
+                | Op::CallClosure
+                | Op::SpawnClosure
+                | Op::CancelTask
+                | Op::IsTaskCancelled
+                | Op::ToString
+        )
+    })
+}
+
 pub struct Vm {
     pub module: Module,
     imports: Vec<HostSpec>,
@@ -61,10 +126,17 @@ pub struct Vm {
     fuel: u64,
     host_calls: u64,
     limits: Limits,
+    managed_heap: bool,
 }
 
 impl Vm {
     pub fn new(module: Module, limits: Limits) -> Result<Self, VmError> {
+        let managed_heap = module.managed_heap;
+        if !managed_heap && uses_managed_values(&module) {
+            return Err(VmError::Unsupported(
+                "managed object operations in a manual-memory module",
+            ));
+        }
         let mut imports = Vec::with_capacity(module.imports.len());
         for (index, import) in module.imports.iter().enumerate() {
             let spec = host::resolve(&import.interface, &import.method)
@@ -115,6 +187,7 @@ impl Vm {
             fuel: limits.fuel,
             host_calls: 0,
             limits,
+            managed_heap,
         })
     }
 
@@ -124,6 +197,21 @@ impl Vm {
 
     pub fn heap(&self) -> &Heap {
         &self.heap
+    }
+
+    fn collect_garbage<H: Host>(&mut self, host: &H) {
+        let mut roots: Vec<Value> = Vec::new();
+        for frame in &self.frames {
+            roots.extend_from_slice(&frame.regs);
+        }
+        if let Some(value) = self.catch_value {
+            roots.push(value);
+        }
+        for waiting in &self.awaits {
+            roots.push(Value::Ref(waiting.task));
+        }
+        roots.extend_from_slice(host.gc_roots());
+        self.heap.collect(&roots);
     }
 
     pub fn run<H: Host>(
@@ -155,6 +243,10 @@ impl Vm {
                 return Err(VmError::FuelExhausted);
             }
             self.fuel -= 1;
+
+            if self.managed_heap && self.heap.should_collect() {
+                self.collect_garbage(host);
+            }
 
             let frame_index = self.frames.len() - 1;
             let function = self.frames[frame_index].function;

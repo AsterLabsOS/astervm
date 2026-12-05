@@ -214,6 +214,7 @@ pub fn welcome_module() -> Vec<u8> {
     let (code, data) = asm.finish();
 
     let mut module = ModuleBuilder::new();
+    module.managed_heap();
     let t_main = module.type_function(&[], Some(Type::I32));
     let t_fill = module.type_function(
         &[Type::I32, Type::I32, Type::I32, Type::I32, Type::I32],

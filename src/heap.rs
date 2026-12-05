@@ -33,17 +33,21 @@ pub enum TaskState {
 }
 
 pub struct Heap {
-    objects: Vec<Object>,
+    objects: Vec<Option<Object>>,
+    free: Vec<u32>,
     live: usize,
     limit: usize,
+    next_gc: usize,
 }
 
 impl Heap {
     pub fn new(limit: usize) -> Self {
         Self {
             objects: Vec::new(),
+            free: Vec::new(),
             live: 0,
             limit,
+            next_gc: limit.saturating_mul(3) / 4,
         }
     }
 
@@ -55,15 +59,24 @@ impl Heap {
         self.live == 0
     }
 
+    /// True when the live set is large enough that a collection is worthwhile.
+    pub fn should_collect(&self) -> bool {
+        self.live >= self.next_gc
+    }
+
     pub fn alloc(&mut self, object: Object) -> Result<u32, VmError> {
         if self.live >= self.limit {
             return Err(VmError::HeapExhausted);
         }
-        // Objects are never freed yet, so a handle is just the slot index.
-        // A free list belongs here when the GC lands.
-        self.objects.push(object);
+        let reference = if let Some(index) = self.free.pop() {
+            self.objects[index as usize] = Some(object);
+            index + 1
+        } else {
+            self.objects.push(Some(object));
+            self.objects.len() as u32
+        };
         self.live += 1;
-        Ok(self.objects.len() as u32)
+        Ok(reference)
     }
 
     pub fn get(&self, reference: u32) -> Result<&Object, VmError> {
@@ -72,6 +85,7 @@ impl Heap {
         }
         self.objects
             .get(reference as usize - 1)
+            .and_then(|slot| slot.as_ref())
             .ok_or(VmError::Trap(TrapCode::INVALID_HANDLE))
     }
 
@@ -81,7 +95,81 @@ impl Heap {
         }
         self.objects
             .get_mut(reference as usize - 1)
+            .and_then(|slot| slot.as_mut())
             .ok_or(VmError::Trap(TrapCode::INVALID_HANDLE))
+    }
+
+    /// Mark from `roots`, then recycle every unreachable slot.
+    pub fn collect(&mut self, roots: &[Value]) {
+        let mut marks = alloc::vec![false; self.objects.len()];
+        let mut stack: Vec<u32> = Vec::new();
+        for value in roots {
+            self.mark(*value, &mut marks, &mut stack);
+        }
+        while let Some(reference) = stack.pop() {
+            let index = reference as usize - 1;
+            let Some(Some(object)) = self.objects.get(index) else {
+                continue;
+            };
+            match object {
+                Object::String(_) | Object::Bytes(_) => {}
+                Object::Array(values) | Object::Struct(values) => {
+                    for value in values {
+                        self.mark(*value, &mut marks, &mut stack);
+                    }
+                }
+                Object::Map(entries) => {
+                    for (key, value) in entries {
+                        self.mark(*key, &mut marks, &mut stack);
+                        self.mark(*value, &mut marks, &mut stack);
+                    }
+                }
+                Object::Closure { env, .. } => {
+                    self.mark(*env, &mut marks, &mut stack);
+                }
+                Object::Task(task) => {
+                    for value in &task.args {
+                        self.mark(*value, &mut marks, &mut stack);
+                    }
+                    self.mark(task.result, &mut marks, &mut stack);
+                }
+            }
+        }
+
+        let mut live = 0usize;
+        for (index, slot) in self.objects.iter_mut().enumerate() {
+            if slot.is_none() {
+                continue;
+            }
+            if marks[index] {
+                live += 1;
+            } else {
+                *slot = None;
+                self.free.push(index as u32);
+            }
+        }
+        self.live = live;
+        // Do not collect again until the live set has grown meaningfully. If
+        // every slot is still live this parks at the hard limit.
+        self.next_gc = live
+            .saturating_add(self.limit / 8)
+            .min(self.limit)
+            .max(live);
+    }
+
+    fn mark(&self, value: Value, marks: &mut [bool], stack: &mut Vec<u32>) {
+        let Value::Ref(reference) = value else {
+            return;
+        };
+        if reference == 0 {
+            return;
+        }
+        let index = reference as usize - 1;
+        if index >= self.objects.len() || marks[index] || self.objects[index].is_none() {
+            return;
+        }
+        marks[index] = true;
+        stack.push(reference);
     }
 
     pub fn string(&self, reference: u32) -> Result<&str, VmError> {

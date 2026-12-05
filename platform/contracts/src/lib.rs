@@ -69,6 +69,11 @@ pub trait Platform {
         let _ = (app, request);
         ConsentDecision::Deny
     }
+
+    /// Values the platform retains outside the VM register file.
+    fn gc_roots(&self) -> &[Value] {
+        &[]
+    }
 }
 
 /// Adapts a [`Platform`] to the VM host interface and injects the manifest.
@@ -97,6 +102,10 @@ impl<P: Platform> Host for ContractHost<'_, P> {
     fn authorize(&mut self, request: &ConsentRequest) -> ConsentDecision {
         let app = AppContext::new(self.manifest);
         self.platform.authorize(&app, request)
+    }
+
+    fn gc_roots(&self) -> &[Value] {
+        self.platform.gc_roots()
     }
 }
 

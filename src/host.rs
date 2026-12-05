@@ -620,6 +620,12 @@ pub trait Host {
         let _ = request;
         ConsentDecision::Deny
     }
+
+    /// Values the host is retaining outside the VM register file. The collector
+    /// marks these before sweeping.
+    fn gc_roots(&self) -> &[Value] {
+        &[]
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
