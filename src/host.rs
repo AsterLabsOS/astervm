@@ -98,6 +98,8 @@ pub enum HostOp {
     UiWidth,
     UiHeight,
     UiWindow,
+    UiTree,
+    UiStylesheet,
     UiClear,
     UiFillRect,
     UiFillRoundRect,
@@ -211,6 +213,18 @@ pub fn resolve(interface: &str, method: &str) -> Option<HostSpec> {
             HostOp::UiWindow,
             Some(PERMISSION_UI_WINDOW),
             5,
+            HostResult::Unit,
+        ),
+        ("aster.ui", "tree") => (
+            HostOp::UiTree,
+            Some(PERMISSION_UI_WINDOW),
+            1,
+            HostResult::Unit,
+        ),
+        ("aster.ui", "stylesheet") => (
+            HostOp::UiStylesheet,
+            Some(PERMISSION_UI_WINDOW),
+            1,
             HostResult::Unit,
         ),
         ("aster.ui", "clear") => (

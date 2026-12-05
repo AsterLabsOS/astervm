@@ -83,14 +83,14 @@ all top-level `<Window>` trees:
 
 ```juno
 import * as AsterUI from "aster:ui";
-import { render, useState } from "aster:ui";
+import { render, useState, styleSheet } from "aster:ui";
 
 function App(): any {
   const [count, setCount] = useState(0);
   return (
     <Window title="Aster UI">
-      <View direction="column" padding={16} gap={10}>
-        <Text size={2}>{`Count: ${count}`}</Text>
+      <View className="card">
+        <Text className="title">{`Count: ${count}`}</Text>
         <Button onClick={() => setCount(count + 1)}>Increment</Button>
       </View>
     </Window>
@@ -98,6 +98,11 @@ function App(): any {
 }
 
 export function main(): number {
+  styleSheet(`
+    window { padding: 16px; background: #161b22; }
+    .card { display: flex; flex-direction: column; gap: 10px; }
+    .title { color: #f2f2f2; font-size: 24px; }
+  `);
   render(<App />);
   return 0;
 }
@@ -107,12 +112,14 @@ Intrinsics: `Window`, `View`, `Text`, `Button`, `Spacer`, `Fragment`.
 Hooks: `useState` (returns a tuple `[value, setter]`), `useEffect`, `useMemo`,
 `useRef`.
 
-Each top-level `<Window>` becomes a retained window in a submitted scene. The
-compositor paints all windows back-to-front in one pass, clips every window to
-the part of the screen higher windows do not cover, and then draws the menu bar
-and dock above them. `Window` accepts explicit `x`, `y`, `width`, and `height`
-frame coordinates; without them a single window fills the desktop and multiple
-windows cascade. Covered windows are skipped entirely.
+The framework evaluates function components and hooks into one materialized
+tree and submits it with `ui.tree`; `styleSheet(css)` installs the app's CSS.
+The platform's Rust renderer (`aster-ui` plus `aster-css`) lays out every
+top-level `<Window>` independently, applies selectors and the cascade, and the
+compositor paints them back-to-front. Covered pixels are clipped and fully
+covered windows are skipped; the menu bar and dock are drawn above them.
+`Window` accepts explicit `x`, `y`, `width`, and `height` frame coordinates;
+without them a single window fills the desktop and multiple windows cascade.
 
 `HostOp` and `resolve` in `src/host.rs` are the authoritative ABI. Adding a
 standard operation means adding a `HostOp`, a `resolve` entry, an SDK

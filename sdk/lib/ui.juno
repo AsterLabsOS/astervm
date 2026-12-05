@@ -10,12 +10,8 @@
 // useState/useEffect/useMemo/useRef, and a Window-rooted renderer.
 
 import {
-  width as __ui_width,
-  height as __ui_height,
-  window as __ui_window,
-  fill_rect as __ui_fill_rect,
-  fill_round_rect as __ui_fill_round_rect,
-  text as __ui_text,
+  tree as __ui_tree,
+  stylesheet as __ui_stylesheet,
   present as __ui_present
 } from "os:ui";
 import { kind as __vm_kind, ui as __runtime_ui } from "os:runtime";
@@ -262,351 +258,6 @@ export function createFragment(children: any): any {
   return __ui_make("Fragment", new Map<string, any>(), children, "");
 }
 
-// Resolve only the root component itself. Child components are evaluated during
-// drawing, in tree order, so hooks stay in a stable order.
-function __ui_resolve_root(node: any): any {
-  if (node == null) {
-    return null;
-  }
-  if (!__ui_is_map(node)) {
-    return node;
-  }
-  const element: Map<string, any> = node;
-  const tag = element.get("type");
-  if (!__ui_is_function(tag)) {
-    return element;
-  }
-  const props: Map<string, any> = element.get("props");
-  const children = element.get("children");
-  const component: __UiComponent = tag;
-  return __ui_resolve_root(component(props, children));
-}
-
-function __ui_text_content(element: Map<string, any>): string {
-  const explicit = element.get("value");
-  if (explicit != null) {
-    return `${explicit}`;
-  }
-  const children = element.get("children");
-  const list: any[] = children;
-  let out = "";
-  for (const child of list) {
-    if (child != null && __ui_is_text(child)) {
-      out = `${out}${child}`;
-    }
-  }
-  return out;
-}
-
-function __ui_text_width(value: string, size: number): number {
-  if (value.length == 0) {
-    return 0;
-  }
-  return (value.length * 6 - 1) * size;
-}
-
-function __ui_draw(node: any, x: number, y: number, w: number, h: number): void {
-  if (node == null) {
-    return;
-  }
-  if (__ui_is_text(node)) {
-    if (__ui_kind_of(node) == 13) {
-      const value: string = node;
-      __ui_text(x, y, 1, 0xf2f2f2, value);
-    } else {
-      __ui_text(x, y, 1, 0xf2f2f2, `${node}`);
-    }
-    return;
-  }
-  if (__ui_is_array(node)) {
-    const list: any[] = node;
-    for (const child of list) {
-      __ui_draw(child, x, y, w, h);
-    }
-    return;
-  }
-  if (!__ui_is_map(node)) {
-    return;
-  }
-  const element: Map<string, any> = node;
-  const tag = element.get("type");
-  if (__ui_is_function(tag)) {
-    __ui_draw(__ui_resolve_root(element), x, y, w, h);
-    return;
-  }
-  const name: string = tag;
-  if (name == "Window") {
-    __ui_draw_window_body(element, x, y, w, h);
-  } else if (name == "View") {
-    __ui_draw_view(element, x, y, w, h);
-  } else if (name == "Text") {
-    __ui_draw_text(element, x, y, w, h);
-  } else if (name == "Button") {
-    __ui_draw_button(element, x, y, w, h);
-  } else if (name == "Spacer") {
-    return;
-  } else {
-    __ui_draw_children(element.get("children"), x, y, w, h, element.get("props"));
-  }
-}
-
-function __ui_measure(node: any, vertical: boolean): number {
-  if (node == null || !__ui_is_map(node)) {
-    return 0;
-  }
-  const element: Map<string, any> = node;
-  const tag = element.get("type");
-  if (__ui_kind_of(tag) != 13) {
-    return 0;
-  }
-  const name: string = tag;
-  const props: Map<string, any> = element.get("props");
-  if (name == "Text") {
-    const size: number = props.get("size") ?? 1;
-    if (vertical) {
-      return 7 * size + 4;
-    }
-    return __ui_text_width(__ui_text_content(element), size) + 4;
-  }
-  if (name == "Button") {
-    if (vertical) {
-      return props.get("height") ?? 36;
-    }
-    return props.get("width") ?? 120;
-  }
-  if (name == "Spacer") {
-    if (vertical) {
-      return props.get("height") ?? 8;
-    }
-    return props.get("width") ?? 8;
-  }
-  if (name == "View" || name == "Window") {
-    if (vertical) {
-      return props.get("height") ?? 0;
-    }
-    return props.get("width") ?? 0;
-  }
-  return 0;
-}
-
-function __ui_column_share(children: any[], h: number, gap: number): number {
-  let count = 0;
-  let fixed = 0;
-  let flex = 0;
-  for (const child of children) {
-    if (child == null) {
-      continue;
-    }
-    count += 1;
-    const measured = __ui_measure(child, true);
-    if (measured > 0) {
-      fixed += measured;
-    } else {
-      flex += 1;
-    }
-  }
-  if (flex == 0) {
-    return 0;
-  }
-  return (h - gap * (count - 1) - fixed) / flex;
-}
-
-function __ui_row_share(children: any[], w: number, gap: number): number {
-  let count = 0;
-  let fixed = 0;
-  let flex = 0;
-  for (const child of children) {
-    if (child == null) {
-      continue;
-    }
-    count += 1;
-    const measured = __ui_measure(child, false);
-    if (measured > 0) {
-      fixed += measured;
-    } else {
-      flex += 1;
-    }
-  }
-  if (flex == 0) {
-    return 0;
-  }
-  return (w - gap * (count - 1) - fixed) / flex;
-}
-
-function __ui_draw_column(children: any, x: number, y: number, w: number, h: number, gap: number): void {
-  const list: any[] = children;
-  const share = __ui_column_share(list, h, gap);
-  let cursor = y;
-  for (const child of list) {
-    if (child == null) {
-      continue;
-    }
-    const measured = __ui_measure(child, true);
-    const span = measured > 0 ? measured : share;
-    __ui_draw(child, x, cursor, w, span);
-    cursor += span + gap;
-  }
-}
-
-function __ui_draw_row(children: any, x: number, y: number, w: number, h: number, gap: number): void {
-  const list: any[] = children;
-  const share = __ui_row_share(list, w, gap);
-  let cursor = x;
-  for (const child of list) {
-    if (child == null) {
-      continue;
-    }
-    const measured = __ui_measure(child, false);
-    const span = measured > 0 ? measured : share;
-    __ui_draw(child, cursor, y, span, h);
-    cursor += span + gap;
-  }
-}
-
-function __ui_draw_children(children: any, x: number, y: number, w: number, h: number, props: Map<string, any>): void {
-  const direction: string = props.get("direction") ?? "column";
-  const gap: number = props.get("gap") ?? 0;
-  if (direction == "row") {
-    __ui_draw_row(children, x, y, w, h, gap);
-  } else {
-    __ui_draw_column(children, x, y, w, h, gap);
-  }
-}
-
-function __ui_draw_window_body(element: Map<string, any>, x: number, y: number, w: number, h: number): void {
-  const props: Map<string, any> = element.get("props");
-  const background: number = props.get("background") ?? 0x161b22;
-  const radius: number = props.get("radius") ?? 10;
-  const padding: number = props.get("padding") ?? 14;
-  __ui_fill_round_rect(x, y, w, h, radius, background);
-  __ui_draw_children(
-    element.get("children"),
-    x + padding,
-    y + padding,
-    w - padding * 2,
-    h - padding * 2,
-    props
-  );
-}
-
-function __ui_draw_view(element: Map<string, any>, x: number, y: number, w: number, h: number): void {
-  const props: Map<string, any> = element.get("props");
-  const background = props.get("background");
-  const radius: number = props.get("radius") ?? 0;
-  const padding: number = props.get("padding") ?? 0;
-  if (background != null) {
-    __ui_fill_round_rect(x, y, w, h, radius, background);
-  }
-  __ui_draw_children(element.get("children"), x + padding, y + padding, w - padding * 2, h - padding * 2, props);
-}
-
-function __ui_draw_text(element: Map<string, any>, x: number, y: number, w: number, h: number): void {
-  const props: Map<string, any> = element.get("props");
-  const color: number = props.get("color") ?? 0xf2f2f2;
-  const size: number = props.get("size") ?? 1;
-  const value = __ui_text_content(element);
-  const text_height: number = 7 * size;
-  const text_y: number = y + (h - text_height) / 2;
-  __ui_text(x, text_y, size, color, value);
-}
-
-function __ui_draw_button(element: Map<string, any>, x: number, y: number, w: number, h: number): void {
-  const props: Map<string, any> = element.get("props");
-  const padding: number = props.get("padding") ?? 0;
-  const label = __ui_text_content(element);
-  const size: number = props.get("size") ?? 1;
-  const tw = __ui_text_width(label, size);
-  const bx = x + padding;
-  const by = y + padding;
-  const bw = w - padding * 2;
-  const bh = h - padding * 2;
-  __ui_fill_round_rect(bx, by, bw, bh, props.get("radius") ?? 7, props.get("background") ?? 0x2f81f7);
-  __ui_text(bx + (bw - tw) / 2, by + (bh - 7 * size) / 2, size, props.get("color") ?? 0xffffff, label);
-}
-
-function __ui_windows_new(): Map<string, any> {
-  const windows = new Map<string, any>();
-  windows.set("length", 0);
-  return windows;
-}
-
-function __ui_windows_push(windows: Map<string, any>, window: any): void {
-  const count: number = windows.get("length") ?? 0;
-  windows.set(`${count}`, window);
-  windows.set("length", count + 1);
-}
-
-function __ui_collect_windows(node: any, out: Map<string, any>): void {
-  if (node == null) {
-    return;
-  }
-  if (__ui_is_array(node)) {
-    const list: any[] = node;
-    for (const child of list) {
-      __ui_collect_windows(child, out);
-    }
-    return;
-  }
-  if (!__ui_is_map(node)) {
-    return;
-  }
-  const element: Map<string, any> = node;
-  const tag = element.get("type");
-  if (__ui_kind_of(tag) == 13) {
-    const name: string = tag;
-    if (name == "Window") {
-      __ui_windows_push(out, element);
-      return;
-    }
-  }
-  const children = element.get("children");
-  const list: any[] = children;
-  for (const child of list) {
-    __ui_collect_windows(child, out);
-  }
-}
-
-function __ui_draw_window_root(
-  window: Map<string, any>,
-  index: number,
-  count: number,
-  surface_width: number,
-  surface_height: number
-): void {
-  const props: Map<string, any> = window.get("props");
-  const title: string = props.get("title") ?? "Window";
-  const frame_x: number = props.get("x") ?? (count > 1 ? 40 + index * 36 : 0);
-  const frame_y: number = props.get("y") ?? (count > 1 ? 40 + index * 36 : 0);
-  const frame_width: number = props.get("width") ?? (count > 1 ? (surface_width * 3) / 4 : surface_width);
-  const frame_height: number = props.get("height") ?? (count > 1 ? (surface_height * 3) / 5 : surface_height);
-  __ui_window(title, frame_x, frame_y, frame_width, frame_height);
-  // The compositor owns the title bar and border; ask it for the client area
-  // it exposes for this frame.
-  __ui_draw_window_body(window, 0, 0, __ui_width(), __ui_height());
-}
-
-function __ui_draw_tree(tree: any): void {
-  const surface_width = __ui_width();
-  const surface_height = __ui_height();
-  const windows = __ui_windows_new();
-  __ui_collect_windows(tree, windows);
-  const count: number = windows.get("length") ?? 0;
-  if (count == 0) {
-    __ui_window("", 0, 0, surface_width, surface_height);
-    __ui_draw(tree, 0, 0, __ui_width(), __ui_height());
-    __ui_present();
-    return;
-  }
-
-  let index = 0;
-  while (index < count) {
-    const window: Map<string, any> = windows.get(`${index}`);
-    __ui_draw_window_root(window, index, count, surface_width, surface_height);
-    index += 1;
-  }
-  __ui_present();
-}
-
 function __ui_run_effects(): void {
   const runtime = __ui_runtime();
   const effects: Map<string, any> = runtime.get("effects");
@@ -633,6 +284,40 @@ function __ui_run_effects(): void {
   }
 }
 
+// Resolve function components recursively and submit one materialized tree.
+// Child components are evaluated here, in tree order, so hooks stay in a
+// stable order across renders.
+function __ui_materialize(node: any): any {
+  if (node == null) {
+    return null;
+  }
+  if (__ui_is_array(node)) {
+    const list: any[] = node;
+    let index = 0;
+    while (index < list.length) {
+      list[index] = __ui_materialize(list[index]);
+      index += 1;
+    }
+    return list;
+  }
+  if (!__ui_is_map(node)) {
+    return node;
+  }
+  const element: Map<string, any> = node;
+  const tag = element.get("type");
+  if (__ui_is_function(tag)) {
+    const props: Map<string, any> = element.get("props");
+    const children = element.get("children");
+    const component: __UiComponent = tag;
+    return __ui_materialize(component(props, children));
+  }
+  const children = element.get("children");
+  if (children != null) {
+    element.set("children", __ui_materialize(children));
+  }
+  return element;
+}
+
 function __ui_render_root(): void {
   const runtime = __ui_runtime();
   const rendering: boolean = runtime.get("rendering") ?? false;
@@ -643,8 +328,9 @@ function __ui_render_root(): void {
   runtime.set("rendering", true);
   runtime.set("hook_index", 0);
   const root = runtime.get("root");
-  const tree = __ui_resolve_root(root);
-  __ui_draw_tree(tree);
+  const tree = __ui_materialize(root);
+  __ui_tree(tree);
+  __ui_present();
   __ui_run_effects();
   runtime.set("rendering", false);
   const pending: boolean = runtime.get("pending") ?? false;
@@ -658,4 +344,10 @@ export function render(root: any): void {
   const runtime = __ui_runtime();
   runtime.set("root", root);
   __ui_render_root();
+}
+
+/// Install the stylesheet used by the Rust tree renderer. Each window's tree
+/// is laid out and painted with this sheet; call it before `render`.
+export function styleSheet(css: string): void {
+  __ui_stylesheet(css);
 }

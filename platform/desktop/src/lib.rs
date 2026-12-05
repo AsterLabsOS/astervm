@@ -104,6 +104,19 @@ impl Platform for DesktopHost {
                 }
                 Ok(Value::Unit)
             }
+            HostOp::UiTree => {
+                if self.ui_log {
+                    eprintln!("[ui] tree submitted");
+                }
+                Ok(Value::Unit)
+            }
+            HostOp::UiStylesheet => {
+                let css = context.string(args[0])?;
+                if self.ui_log {
+                    eprintln!("[ui] stylesheet {} bytes", css.len());
+                }
+                Ok(Value::Unit)
+            }
             HostOp::UiClear => {
                 if self.ui_log {
                     eprintln!("[ui] clear");
