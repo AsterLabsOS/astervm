@@ -113,6 +113,8 @@ pub enum HostOp {
     FsExists,
     AssetGet,
     AssetBytes,
+    RuntimeKind,
+    RuntimeUi,
     FsDelete,
     FsCreateDir,
     ClipboardReadText,
@@ -464,6 +466,10 @@ pub fn resolve(interface: &str, method: &str) -> Option<HostSpec> {
         ),
         // A service-backed account query. The host asks accountd for the
         // current record instead of trusting a cached caller-supplied value.
+        // Safe value introspection for framework code. This never exposes the
+        // object itself, only its runtime kind.
+        ("aster.runtime", "kind") => (HostOp::RuntimeKind, None, 1, HostResult::I32),
+        ("aster.runtime", "ui") => (HostOp::RuntimeUi, None, 0, HostResult::AnyRef),
         ("aster.account", "currentUser") => (
             HostOp::AccountCurrent,
             Some(PERMISSION_ACCOUNT_READ),

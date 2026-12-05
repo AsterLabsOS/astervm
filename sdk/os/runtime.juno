@@ -1,0 +1,11 @@
+// runtime: safe value introspection for framework code.
+//
+// Returns the VM value kind as a number. Framework code uses this to tell a
+// component function from an intrinsic tag string, and an element from a text
+// child or an array of children. The value itself is never exposed.
+
+extern function kind(value: any): number;
+
+// Per-app framework state. The host creates the map on first use and keeps it
+// alive for the app run.
+extern function ui(): Map<string, any>;

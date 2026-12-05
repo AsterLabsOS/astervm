@@ -1,0 +1,645 @@
+// aster:ui — the Aster UI framework.
+//
+// Pure Juno. JSX lowers to `AsterUI.createElement`; every app imports the
+// namespace from this module. The renderer turns a tree of intrinsic elements
+// (`Window`, `View`, `Text`, `Button`, `Fragment`) into the app's draw surface.
+//
+// The first milestone is deliberately small but real: function components,
+// useState/useEffect/useMemo/useRef, and a Window-rooted renderer.
+
+import {
+  width as __ui_width,
+  height as __ui_height,
+  clear as __ui_clear,
+  fill_rect as __ui_fill_rect,
+  fill_round_rect as __ui_fill_round_rect,
+  text as __ui_text,
+  present as __ui_present
+} from "os:ui";
+import { kind as __vm_kind, ui as __runtime_ui } from "os:runtime";
+
+type __UiComponent = (Map<string, any>, any) => any;
+type __UiCallback = () => any;
+
+
+
+function __ui_kind_of(value: any): number {
+  return __vm_kind(value);
+}
+
+function __ui_is_text(value: any): boolean {
+  const kind = __ui_kind_of(value);
+  return kind == 1 || kind == 2 || kind == 3 || kind == 4 || kind == 13;
+}
+
+function __ui_is_function(value: any): boolean {
+  return __ui_kind_of(value) == 12;
+}
+
+function __ui_is_array(value: any): boolean {
+  return __ui_kind_of(value) == 10;
+}
+
+function __ui_is_map(value: any): boolean {
+  return __ui_kind_of(value) == 11;
+}
+
+function __ui_runtime(): Map<string, any> {
+  const runtime: Map<string, any> = __runtime_ui();
+  if (!runtime.has("root")) {
+    runtime.set("root", null);
+    runtime.set("hook_index", 0);
+    runtime.set("rendering", false);
+    runtime.set("pending", false);
+    runtime.set("states", new Map<string, any>());
+    runtime.set("effects", new Map<string, any>());
+    runtime.set("effect_count", 0);
+    runtime.set("memos", new Map<string, any>());
+    runtime.set("refs", new Map<string, any>());
+  }
+  return runtime;
+}
+
+function __ui_value_equal(left: any, right: any): boolean {
+  const left_kind = __ui_kind_of(left);
+  const right_kind = __ui_kind_of(right);
+  if (left_kind != right_kind) {
+    return false;
+  }
+  if (left_kind == 1) {
+    const a: number = left;
+    const b: number = right;
+    return a == b;
+  }
+  if (left_kind == 2) {
+    const a: long = left;
+    const b: long = right;
+    return a == b;
+  }
+  if (left_kind == 3) {
+    const a: float = left;
+    const b: float = right;
+    return a == b;
+  }
+  if (left_kind == 4) {
+    const a: boolean = left;
+    const b: boolean = right;
+    return a == b;
+  }
+  if (left_kind == 13) {
+    const a: string = left;
+    const b: string = right;
+    return a == b;
+  }
+  if (left_kind == 5 || left_kind == 6) {
+    return true;
+  }
+  return left == right;
+}
+
+function __ui_deps_equal(left: any, right: any[]): boolean {
+  if (left == null) {
+    return false;
+  }
+  const deps: any[] = left;
+  if (deps.length != right.length) {
+    return false;
+  }
+  let index = 0;
+  while (index < deps.length) {
+    if (!__ui_value_equal(deps[index], right[index])) {
+      return false;
+    }
+    index += 1;
+  }
+  return true;
+}
+
+function __ui_schedule(): void {
+  const runtime = __ui_runtime();
+  const root = runtime.get("root");
+  if (root == null) {
+    return;
+  }
+  const rendering: boolean = runtime.get("rendering") ?? false;
+  if (rendering) {
+    runtime.set("pending", true);
+    return;
+  }
+  __ui_render_root();
+}
+
+function __ui_state_assign(states: Map<string, any>, key: string, value: any): void {
+  if (!__ui_value_equal(states.get(key), value)) {
+    states.set(key, value);
+    __ui_schedule();
+  }
+}
+
+export function useState<T>(initial: T): [T, (T) => void] {
+  const runtime = __ui_runtime();
+  const index: number = runtime.get("hook_index") ?? 0;
+  runtime.set("hook_index", index + 1);
+  const states: Map<string, any> = runtime.get("states");
+  const key = `${index}`;
+  if (!states.has(key)) {
+    states.set(key, initial);
+  }
+  const setter: (T) => void = (value: T): void => {
+    __ui_state_assign(states, key, value);
+  };
+  const current: T = states.get(key) ?? initial;
+  return [current, setter];
+}
+
+export function useEffect(effect: __UiCallback, deps: any[] = []): void {
+  const runtime = __ui_runtime();
+  const index: number = runtime.get("hook_index") ?? 0;
+  runtime.set("hook_index", index + 1);
+  const effects: Map<string, any> = runtime.get("effects");
+  const key = `${index}`;
+  if (!effects.has(key)) {
+    const slot = new Map<string, any>();
+    slot.set("effect", effect);
+    slot.set("deps", deps);
+    slot.set("cleanup", null);
+    slot.set("dirty", true);
+    effects.set(key, slot);
+    const count: number = runtime.get("effect_count") ?? 0;
+    if (index + 1 > count) {
+      runtime.set("effect_count", index + 1);
+    }
+    return;
+  }
+  const slot: Map<string, any> = effects.get(key);
+  const previous: any[] = slot.get("deps");
+  if (!__ui_deps_equal(previous, deps)) {
+    slot.set("effect", effect);
+    slot.set("deps", deps);
+    slot.set("dirty", true);
+  }
+}
+
+export function useMemo(factory: __UiCallback, deps: any[] = []): any {
+  const runtime = __ui_runtime();
+  const index: number = runtime.get("hook_index") ?? 0;
+  runtime.set("hook_index", index + 1);
+  const memos: Map<string, any> = runtime.get("memos");
+  const key = `${index}`;
+  if (!memos.has(key)) {
+    const factory_fn: __UiCallback = factory;
+    const value = factory_fn();
+    const slot = new Map<string, any>();
+    slot.set("value", value);
+    slot.set("deps", deps);
+    memos.set(key, slot);
+    return value;
+  }
+  const slot: Map<string, any> = memos.get(key);
+  const previous: any[] = slot.get("deps");
+  if (!__ui_deps_equal(previous, deps)) {
+    const factory_fn: __UiCallback = factory;
+    const value = factory_fn();
+    slot.set("value", value);
+    slot.set("deps", deps);
+    return value;
+  }
+  return slot.get("value");
+}
+
+export function useRef(initial: any): any {
+  const runtime = __ui_runtime();
+  const index: number = runtime.get("hook_index") ?? 0;
+  runtime.set("hook_index", index + 1);
+  const refs: Map<string, any> = runtime.get("refs");
+  const key = `${index}`;
+  if (!refs.has(key)) {
+    const slot = new Map<string, any>();
+    slot.set("current", initial);
+    refs.set(key, slot);
+  }
+  return refs.get(key);
+}
+
+function __ui_props(input: any): Map<string, any> {
+  const map = new Map<string, any>();
+  if (input == null) {
+    return map;
+  }
+  if (__ui_is_map(input)) {
+    const existing: Map<string, any> = input;
+    return existing;
+  }
+  if (__ui_is_array(input)) {
+    const values: any[] = input;
+    let index = 0;
+    while (index + 1 < values.length) {
+      map.set(`${values[index]}`, values[index + 1]);
+      index += 2;
+    }
+  }
+  return map;
+}
+
+function __ui_make(type: any, props: Map<string, any>, children: any, key: string): Map<string, any> {
+  const element = new Map<string, any>();
+  element.set("type", type);
+  element.set("props", props);
+  element.set("children", children);
+  element.set("key", key);
+  return element;
+}
+
+export function createElement(tag: any, rawProps: any, children: any): any {
+  const props = __ui_props(rawProps);
+  const key = props.get("key") ?? "";
+  return __ui_make(tag, props, children, `${key}`);
+}
+
+export function createFragment(children: any): any {
+  return __ui_make("Fragment", new Map<string, any>(), children, "");
+}
+
+// Resolve only the root component itself. Child components are evaluated during
+// drawing, in tree order, so hooks stay in a stable order.
+function __ui_resolve_root(node: any): any {
+  if (node == null) {
+    return null;
+  }
+  if (!__ui_is_map(node)) {
+    return node;
+  }
+  const element: Map<string, any> = node;
+  const tag = element.get("type");
+  if (!__ui_is_function(tag)) {
+    return element;
+  }
+  const props: Map<string, any> = element.get("props");
+  const children = element.get("children");
+  const component: __UiComponent = tag;
+  return __ui_resolve_root(component(props, children));
+}
+
+function __ui_text_content(element: Map<string, any>): string {
+  const explicit = element.get("value");
+  if (explicit != null) {
+    return `${explicit}`;
+  }
+  const children = element.get("children");
+  const list: any[] = children;
+  let out = "";
+  for (const child of list) {
+    if (child != null && __ui_is_text(child)) {
+      out = `${out}${child}`;
+    }
+  }
+  return out;
+}
+
+function __ui_text_width(value: string, size: number): number {
+  if (value.length == 0) {
+    return 0;
+  }
+  return (value.length * 6 - 1) * size;
+}
+
+function __ui_draw(node: any, x: number, y: number, w: number, h: number): void {
+  if (node == null) {
+    return;
+  }
+  if (__ui_is_text(node)) {
+    if (__ui_kind_of(node) == 13) {
+      const value: string = node;
+      __ui_text(x, y, 1, 0xf2f2f2, value);
+    } else {
+      __ui_text(x, y, 1, 0xf2f2f2, `${node}`);
+    }
+    return;
+  }
+  if (__ui_is_array(node)) {
+    const list: any[] = node;
+    for (const child of list) {
+      __ui_draw(child, x, y, w, h);
+    }
+    return;
+  }
+  if (!__ui_is_map(node)) {
+    return;
+  }
+  const element: Map<string, any> = node;
+  const tag = element.get("type");
+  if (__ui_is_function(tag)) {
+    __ui_draw(__ui_resolve_root(element), x, y, w, h);
+    return;
+  }
+  const name: string = tag;
+  if (name == "Window") {
+    __ui_draw_window(element, x, y, w, h);
+  } else if (name == "View") {
+    __ui_draw_view(element, x, y, w, h);
+  } else if (name == "Text") {
+    __ui_draw_text(element, x, y, w, h);
+  } else if (name == "Button") {
+    __ui_draw_button(element, x, y, w, h);
+  } else if (name == "Spacer") {
+    return;
+  } else {
+    __ui_draw_children(element.get("children"), x, y, w, h, element.get("props"));
+  }
+}
+
+function __ui_measure(node: any, vertical: boolean): number {
+  if (node == null || !__ui_is_map(node)) {
+    return 0;
+  }
+  const element: Map<string, any> = node;
+  const tag = element.get("type");
+  if (__ui_kind_of(tag) != 13) {
+    return 0;
+  }
+  const name: string = tag;
+  const props: Map<string, any> = element.get("props");
+  if (name == "Text") {
+    const size: number = props.get("size") ?? 1;
+    if (vertical) {
+      return 7 * size + 4;
+    }
+    return __ui_text_width(__ui_text_content(element), size) + 4;
+  }
+  if (name == "Button") {
+    if (vertical) {
+      return props.get("height") ?? 36;
+    }
+    return props.get("width") ?? 120;
+  }
+  if (name == "Spacer") {
+    if (vertical) {
+      return props.get("height") ?? 8;
+    }
+    return props.get("width") ?? 8;
+  }
+  if (name == "View" || name == "Window") {
+    if (vertical) {
+      return props.get("height") ?? 0;
+    }
+    return props.get("width") ?? 0;
+  }
+  return 0;
+}
+
+function __ui_column_share(children: any[], h: number, gap: number): number {
+  let count = 0;
+  let fixed = 0;
+  let flex = 0;
+  for (const child of children) {
+    if (child == null) {
+      continue;
+    }
+    count += 1;
+    const measured = __ui_measure(child, true);
+    if (measured > 0) {
+      fixed += measured;
+    } else {
+      flex += 1;
+    }
+  }
+  if (flex == 0) {
+    return 0;
+  }
+  return (h - gap * (count - 1) - fixed) / flex;
+}
+
+function __ui_row_share(children: any[], w: number, gap: number): number {
+  let count = 0;
+  let fixed = 0;
+  let flex = 0;
+  for (const child of children) {
+    if (child == null) {
+      continue;
+    }
+    count += 1;
+    const measured = __ui_measure(child, false);
+    if (measured > 0) {
+      fixed += measured;
+    } else {
+      flex += 1;
+    }
+  }
+  if (flex == 0) {
+    return 0;
+  }
+  return (w - gap * (count - 1) - fixed) / flex;
+}
+
+function __ui_draw_column(children: any, x: number, y: number, w: number, h: number, gap: number): void {
+  const list: any[] = children;
+  const share = __ui_column_share(list, h, gap);
+  let cursor = y;
+  for (const child of list) {
+    if (child == null) {
+      continue;
+    }
+    const measured = __ui_measure(child, true);
+    const span = measured > 0 ? measured : share;
+    __ui_draw(child, x, cursor, w, span);
+    cursor += span + gap;
+  }
+}
+
+function __ui_draw_row(children: any, x: number, y: number, w: number, h: number, gap: number): void {
+  const list: any[] = children;
+  const share = __ui_row_share(list, w, gap);
+  let cursor = x;
+  for (const child of list) {
+    if (child == null) {
+      continue;
+    }
+    const measured = __ui_measure(child, false);
+    const span = measured > 0 ? measured : share;
+    __ui_draw(child, cursor, y, span, h);
+    cursor += span + gap;
+  }
+}
+
+function __ui_draw_children(children: any, x: number, y: number, w: number, h: number, props: Map<string, any>): void {
+  const direction: string = props.get("direction") ?? "column";
+  const gap: number = props.get("gap") ?? 0;
+  if (direction == "row") {
+    __ui_draw_row(children, x, y, w, h, gap);
+  } else {
+    __ui_draw_column(children, x, y, w, h, gap);
+  }
+}
+
+function __ui_draw_window(element: Map<string, any>, x: number, y: number, w: number, h: number): void {
+  const props: Map<string, any> = element.get("props");
+  const title: string = props.get("title") ?? "Window";
+  const chrome: boolean = props.get("chrome") ?? true;
+  const background: number = props.get("background") ?? 0x161b22;
+  const radius: number = props.get("radius") ?? 10;
+  const padding: number = props.get("padding") ?? 14;
+  __ui_fill_round_rect(x, y, w, h, radius, background);
+  if (chrome) {
+    __ui_fill_round_rect(x, y, w, 30, radius, 0x0f131c);
+    __ui_text(x + 12, y + 8, 1, 0xf2f2f2, title);
+    __ui_fill_rect(x + 12, y + 29, w - 24, 1, 0x2b3442);
+    __ui_draw_children(element.get("children"), x + padding, y + 30 + padding, w - padding * 2, h - 30 - padding * 2, props);
+  } else {
+    __ui_draw_children(element.get("children"), x + padding, y + padding, w - padding * 2, h - padding * 2, props);
+  }
+}
+
+function __ui_draw_view(element: Map<string, any>, x: number, y: number, w: number, h: number): void {
+  const props: Map<string, any> = element.get("props");
+  const background = props.get("background");
+  const radius: number = props.get("radius") ?? 0;
+  const padding: number = props.get("padding") ?? 0;
+  if (background != null) {
+    __ui_fill_round_rect(x, y, w, h, radius, background);
+  }
+  __ui_draw_children(element.get("children"), x + padding, y + padding, w - padding * 2, h - padding * 2, props);
+}
+
+function __ui_draw_text(element: Map<string, any>, x: number, y: number, w: number, h: number): void {
+  const props: Map<string, any> = element.get("props");
+  const color: number = props.get("color") ?? 0xf2f2f2;
+  const size: number = props.get("size") ?? 1;
+  const value = __ui_text_content(element);
+  const text_height: number = 7 * size;
+  const text_y: number = y + (h - text_height) / 2;
+  __ui_text(x, text_y, size, color, value);
+}
+
+function __ui_draw_button(element: Map<string, any>, x: number, y: number, w: number, h: number): void {
+  const props: Map<string, any> = element.get("props");
+  const padding: number = props.get("padding") ?? 0;
+  const label = __ui_text_content(element);
+  const size: number = props.get("size") ?? 1;
+  const tw = __ui_text_width(label, size);
+  const bx = x + padding;
+  const by = y + padding;
+  const bw = w - padding * 2;
+  const bh = h - padding * 2;
+  __ui_fill_round_rect(bx, by, bw, bh, props.get("radius") ?? 7, props.get("background") ?? 0x2f81f7);
+  __ui_text(bx + (bw - tw) / 2, by + (bh - 7 * size) / 2, size, props.get("color") ?? 0xffffff, label);
+}
+
+function __ui_windows_new(): Map<string, any> {
+  const windows = new Map<string, any>();
+  windows.set("length", 0);
+  return windows;
+}
+
+function __ui_windows_push(windows: Map<string, any>, window: any): void {
+  const count: number = windows.get("length") ?? 0;
+  windows.set(`${count}`, window);
+  windows.set("length", count + 1);
+}
+
+function __ui_collect_windows(node: any, out: Map<string, any>): void {
+  if (node == null) {
+    return;
+  }
+  if (__ui_is_array(node)) {
+    const list: any[] = node;
+    for (const child of list) {
+      __ui_collect_windows(child, out);
+    }
+    return;
+  }
+  if (!__ui_is_map(node)) {
+    return;
+  }
+  const element: Map<string, any> = node;
+  const tag = element.get("type");
+  if (__ui_kind_of(tag) == 13) {
+    const name: string = tag;
+    if (name == "Window") {
+      __ui_windows_push(out, element);
+      return;
+    }
+  }
+  const children = element.get("children");
+  const list: any[] = children;
+  for (const child of list) {
+    __ui_collect_windows(child, out);
+  }
+}
+
+function __ui_draw_tree(tree: any): void {
+  __ui_clear(0x0d1117);
+  const windows = __ui_windows_new();
+  __ui_collect_windows(tree, windows);
+  const count: number = windows.get("length") ?? 0;
+  if (count == 0) {
+    __ui_draw(tree, 0, 0, __ui_width(), __ui_height());
+  } else if (count == 1) {
+    const window: Map<string, any> = windows.get("0");
+    __ui_draw_window(window, 0, 0, __ui_width(), __ui_height());
+  } else {
+    const gap = 10;
+    const each: number = (__ui_height() - gap * (count - 1)) / count;
+    let cursor = 0;
+    let index = 0;
+    while (index < count) {
+      const window: Map<string, any> = windows.get(`${index}`);
+      __ui_draw_window(window, 0, cursor, __ui_width(), each);
+      cursor += each + gap;
+      index += 1;
+    }
+  }
+  __ui_present();
+}
+
+function __ui_run_effects(): void {
+  const runtime = __ui_runtime();
+  const effects: Map<string, any> = runtime.get("effects");
+  const count: number = runtime.get("effect_count") ?? 0;
+  let index = 0;
+  while (index < count) {
+    const key = `${index}`;
+    if (effects.has(key)) {
+      const slot: Map<string, any> = effects.get(key);
+      const dirty: boolean = slot.get("dirty") ?? false;
+      if (dirty) {
+        slot.set("dirty", false);
+        const cleanup = slot.get("cleanup");
+        if (cleanup != null) {
+          const cleanup_fn: __UiCallback = cleanup;
+          cleanup_fn();
+        }
+        const effect = slot.get("effect");
+        const effect_fn: __UiCallback = effect;
+        slot.set("cleanup", effect_fn());
+      }
+    }
+    index += 1;
+  }
+}
+
+function __ui_render_root(): void {
+  const runtime = __ui_runtime();
+  const rendering: boolean = runtime.get("rendering") ?? false;
+  if (rendering) {
+    runtime.set("pending", true);
+    return;
+  }
+  runtime.set("rendering", true);
+  runtime.set("hook_index", 0);
+  const root = runtime.get("root");
+  const tree = __ui_resolve_root(root);
+  __ui_draw_tree(tree);
+  __ui_run_effects();
+  runtime.set("rendering", false);
+  const pending: boolean = runtime.get("pending") ?? false;
+  if (pending) {
+    runtime.set("pending", false);
+    __ui_render_root();
+  }
+}
+
+export function render(root: any): void {
+  const runtime = __ui_runtime();
+  runtime.set("root", root);
+  __ui_render_root();
+}

@@ -12,7 +12,8 @@ src/runtime.rs        portable package loader/runner
 platform/contracts/   `Platform` trait and `ContractHost` manifest adapter
 platform/desktop/     reference std platform and `astervm` runner
 platform/aster/       notes for the Aster OS implementation
-sdk/                  standard Juno SDK declarations
+sdk/os/               standard Juno SDK host declarations
+sdk/lib/ui.juno       React-style UI framework (components, hooks, renderer)
 ```
 
 ## Platform contract
@@ -71,7 +72,41 @@ sdk/os/path.juno       aster.path     path manipulation
 sdk/os/process.juno    aster.process  argv/env/cwd/pid
 sdk/os/random.juno     aster.random   random bytes/numbers
 sdk/os/crypto.juno     aster.crypto   randomUUID/timingSafeEqual
+sdk/os/runtime.juno    aster.runtime  kind/ui (framework state and introspection)
 ```
+
+## UI framework
+
+`sdk/lib/ui.juno` is imported as `aster:ui`. JSX lowers through the imported
+namespace, function components receive props/children, and the renderer collects
+all top-level `<Window>` trees:
+
+```juno
+import * as AsterUI from "aster:ui";
+import { render, useState } from "aster:ui";
+
+function App(): any {
+  const [count, setCount] = useState(0);
+  return (
+    <Window title="Aster UI">
+      <View direction="column" padding={16} gap={10}>
+        <Text size={2}>{`Count: ${count}`}</Text>
+        <Button onClick={() => setCount(count + 1)}>Increment</Button>
+      </View>
+    </Window>
+  );
+}
+
+export function main(): number {
+  render(<App />);
+  return 0;
+}
+```
+
+Intrinsics: `Window`, `View`, `Text`, `Button`, `Spacer`, `Fragment`.
+Hooks: `useState` (returns a tuple `[value, setter]`), `useEffect`, `useMemo`,
+`useRef`. Rendering is full-tree with stable hook call order; events and a
+reconciliation pass come next.
 
 `HostOp` and `resolve` in `src/host.rs` are the authoritative ABI. Adding a
 standard operation means adding a `HostOp`, a `resolve` entry, an SDK

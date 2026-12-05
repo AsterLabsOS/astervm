@@ -27,6 +27,8 @@ pub struct DesktopHost {
     pub allow_consent: bool,
     pub args: Vec<String>,
     started: Instant,
+    ui_state: Option<Value>,
+    ui_log: bool,
 }
 
 impl DesktopHost {
@@ -38,6 +40,8 @@ impl DesktopHost {
             allow_consent: true,
             args: Vec::new(),
             started: Instant::now(),
+            ui_state: None,
+            ui_log: std::env::var_os("ASTERVM_UI_LOG").is_some(),
         }
     }
 
@@ -76,11 +80,81 @@ impl Platform for DesktopHost {
             }
             HostOp::UiWidth => Ok(Value::I32(self.width)),
             HostOp::UiHeight => Ok(Value::I32(self.height)),
-            HostOp::UiClear
-            | HostOp::UiFillRect
-            | HostOp::UiFillRoundRect
-            | HostOp::UiText
-            | HostOp::UiPresent => Ok(Value::Unit),
+            HostOp::UiClear => {
+                if self.ui_log {
+                    eprintln!("[ui] clear");
+                }
+                Ok(Value::Unit)
+            }
+            HostOp::UiFillRect => {
+                if self.ui_log {
+                    eprintln!(
+                        "[ui] fill {}x{} at {},{}",
+                        args[2].as_i32().unwrap_or(0),
+                        args[3].as_i32().unwrap_or(0),
+                        args[0].as_i32().unwrap_or(0),
+                        args[1].as_i32().unwrap_or(0)
+                    );
+                }
+                Ok(Value::Unit)
+            }
+            HostOp::UiFillRoundRect => {
+                if self.ui_log {
+                    eprintln!(
+                        "[ui] round {}x{} r{} at {},{}",
+                        args[2].as_i32().unwrap_or(0),
+                        args[3].as_i32().unwrap_or(0),
+                        args[4].as_i32().unwrap_or(0),
+                        args[0].as_i32().unwrap_or(0),
+                        args[1].as_i32().unwrap_or(0)
+                    );
+                }
+                Ok(Value::Unit)
+            }
+            HostOp::UiText => {
+                let text = context.string(args[4])?;
+                if self.ui_log {
+                    eprintln!(
+                        "[ui] text {}x{} at {},{}: {text}",
+                        args[2].as_i32().unwrap_or(0),
+                        args[3].as_i32().unwrap_or(0),
+                        args[0].as_i32().unwrap_or(0),
+                        args[1].as_i32().unwrap_or(0)
+                    );
+                }
+                Ok(Value::Unit)
+            }
+            HostOp::UiPresent => {
+                if self.ui_log {
+                    eprintln!("[ui] present");
+                }
+                Ok(Value::Unit)
+            }
+            HostOp::RuntimeKind => {
+                let value = args[0];
+                let kind = match value {
+                    Value::Unit => 5,
+                    Value::Ref(0) => 6,
+                    Value::I32(_) => 1,
+                    Value::I64(_) => 2,
+                    Value::F32(_) | Value::F64(_) => 3,
+                    Value::Bool(_) => 4,
+                    Value::Ref(reference) => context
+                        .heap
+                        .kind(reference)
+                        .map_err(|_| HostError::INTERNAL)? as i32,
+                };
+                Ok(Value::I32(kind))
+            }
+            HostOp::RuntimeUi => {
+                if let Some(value) = self.ui_state {
+                    return Ok(value);
+                }
+                let reference = context.heap.map_ref().map_err(|_| HostError::INTERNAL)?;
+                let value = Value::Ref(reference);
+                self.ui_state = Some(value);
+                Ok(value)
+            }
             HostOp::NotifyPost => {
                 let title = context.string(args[0])?;
                 let body = context.string(args[1])?;
@@ -594,7 +668,10 @@ impl Platform for DesktopHost {
             | HostOp::ClipboardWriteText
             | HostOp::LocationGet
             | HostOp::CameraCapture
-            | HostOp::ScreenCapture => Err(HostError::UNAVAILABLE),
+            | HostOp::ScreenCapture
+            | HostOp::AssetGet
+            | HostOp::AssetBytes
+            | HostOp::AccountCurrent => Err(HostError::UNAVAILABLE),
         }
     }
 
