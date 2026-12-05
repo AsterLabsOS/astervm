@@ -7,6 +7,9 @@ rust-version = "1.91"
 description = "Portable Aster Virtual Machine, package format, host ABI, and standard SDK"
 repository = "https://github.com/AsterLabsOS/AsterVM"
 
+[dependencies]
+libm = "0.2"
+
 [lib]
 doctest = false
 

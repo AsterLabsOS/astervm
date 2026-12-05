@@ -34,12 +34,18 @@ struct Frame {
     function: u32,
     pc: usize,
     regs: Vec<Value>,
+    argc: usize,
 }
 
 struct AwaitFrame {
     depth: usize,
     dest: u8,
     task: u32,
+}
+
+struct Handler {
+    depth: usize,
+    target: usize,
 }
 
 pub struct Vm {
@@ -49,6 +55,9 @@ pub struct Vm {
     heap: Heap,
     frames: Vec<Frame>,
     awaits: Vec<AwaitFrame>,
+    call_returns: Vec<(usize, u8)>,
+    handlers: Vec<Handler>,
+    catch_value: Option<Value>,
     fuel: u64,
     host_calls: u64,
     limits: Limits,
@@ -75,6 +84,7 @@ impl Vm {
                 HostResult::I64 => Some(Type::I64),
                 HostResult::Bool => Some(Type::Bool),
                 HostResult::String => Some(Type::String),
+                HostResult::AnyRef => Some(Type::AnyRef),
             };
             let result_matches = if spec.result == HostResult::Unit {
                 signature.result.is_none() || signature.result == Some(Type::Unit)
@@ -99,6 +109,9 @@ impl Vm {
             heap: Heap::new(limits.max_heap_objects),
             frames: Vec::new(),
             awaits: Vec::new(),
+            call_returns: Vec::new(),
+            handlers: Vec::new(),
+            catch_value: None,
             fuel: limits.fuel,
             host_calls: 0,
             limits,
@@ -130,6 +143,9 @@ impl Vm {
 
         self.frames.clear();
         self.awaits.clear();
+        self.call_returns.clear();
+        self.handlers.clear();
+        self.catch_value = None;
         self.fuel = self.limits.fuel;
         self.host_calls = 0;
         self.push_frame(declaration, Vec::new())?;
@@ -296,6 +312,13 @@ impl Vm {
                     let result = self.frames[frame_index].regs[0];
                     self.frames.pop();
                     let depth = self.frames.len();
+                    self.handlers.retain(|handler| handler.depth <= depth);
+                    if let Some((_, dest)) =
+                        self.call_returns.pop_if(|(marker, _)| *marker == depth)
+                    {
+                        self.set_reg(dest, result);
+                        continue;
+                    }
                     if let Some(awaited) = self.awaits.pop_if(|awaited| awaited.depth == depth) {
                         if let Ok(task) = self.heap.task_mut(awaited.task) {
                             task.state = TaskState::Done;
@@ -633,7 +656,199 @@ impl Vm {
                     self.set_reg(instr.rd, Value::I32(kind as i32));
                 }
 
-                Op::CallImportAsync | Op::CallIndirect | Op::Throw | Op::Yield => {
+                Op::ConstNull => self.set_reg(instr.rd, Value::Ref(0)),
+                Op::ConstUnit => self.set_reg(instr.rd, Value::Unit),
+                Op::IsNullish => {
+                    let value = self.reg(instr.ra);
+                    let nullish = matches!(value, Value::Unit | Value::Ref(0));
+                    self.set_reg(instr.rd, Value::Bool(nullish));
+                }
+                Op::ToString => {
+                    let value = self.reg(instr.ra);
+                    let text = match value {
+                        Value::Unit => "undefined".to_string(),
+                        Value::I32(value) => alloc::format!("{value}"),
+                        Value::I64(value) => alloc::format!("{value}"),
+                        Value::F32(value) => alloc::format!("{value}"),
+                        Value::F64(value) => alloc::format!("{value}"),
+                        Value::Bool(value) => alloc::format!("{value}"),
+                        Value::Ref(0) => "null".to_string(),
+                        Value::Ref(reference) => match self.heap.get(reference)? {
+                            Object::String(value) => value.clone(),
+                            _ => "[object]".to_string(),
+                        },
+                    };
+                    let reference = self.heap.string_ref(&text)?;
+                    self.set_reg(instr.rd, Value::Ref(reference));
+                }
+                Op::MapNew => {
+                    let reference = self.heap.map_ref()?;
+                    self.set_reg(instr.rd, Value::Ref(reference));
+                }
+                Op::MapGet => {
+                    let map = self.reg(instr.ra).as_ref()?;
+                    let key = self.reg(instr.rb);
+                    let entries = self.heap.map(map)?.to_vec();
+                    let value = entries
+                        .iter()
+                        .find(|(entry, _)| self.heap.values_equal(*entry, key))
+                        .map(|(_, value)| *value)
+                        .unwrap_or(Value::Unit);
+                    self.set_reg(instr.rd, value);
+                }
+                Op::MapSet => {
+                    let map = self.reg(instr.rd).as_ref()?;
+                    let key = self.reg(instr.ra);
+                    let value = self.reg(instr.rb);
+                    let position = self
+                        .heap
+                        .map(map)?
+                        .iter()
+                        .position(|(entry, _)| self.heap.values_equal(*entry, key));
+                    match position {
+                        Some(index) => self.heap.map_mut(map)?[index].1 = value,
+                        None => self.heap.map_mut(map)?.push((key, value)),
+                    }
+                }
+                Op::MapHas => {
+                    let map = self.reg(instr.ra).as_ref()?;
+                    let key = self.reg(instr.rb);
+                    let found = self
+                        .heap
+                        .map(map)?
+                        .iter()
+                        .any(|(entry, _)| self.heap.values_equal(*entry, key));
+                    self.set_reg(instr.rd, Value::Bool(found));
+                }
+                Op::MapDelete => {
+                    let map = self.reg(instr.ra).as_ref()?;
+                    let key = self.reg(instr.rb);
+                    let position = self
+                        .heap
+                        .map(map)?
+                        .iter()
+                        .position(|(entry, _)| self.heap.values_equal(*entry, key));
+                    if let Some(index) = position {
+                        self.heap.map_mut(map)?.remove(index);
+                    }
+                    self.set_reg(instr.rd, Value::Bool(position.is_some()));
+                }
+                Op::MapLen => {
+                    let map = self.reg(instr.ra).as_ref()?;
+                    let length = self.heap.map(map)?.len() as i32;
+                    self.set_reg(instr.rd, Value::I32(length));
+                }
+                Op::MapKeyAt => {
+                    let map = self.reg(instr.ra).as_ref()?;
+                    let index = self.reg(instr.rb).as_usize()?;
+                    let key = self
+                        .heap
+                        .map(map)?
+                        .get(index)
+                        .map(|(key, _)| *key)
+                        .ok_or(VmError::Trap(TrapCode::INDEX_OUT_OF_BOUNDS))?;
+                    self.set_reg(instr.rd, key);
+                }
+                Op::MapValueAt => {
+                    let map = self.reg(instr.ra).as_ref()?;
+                    let index = self.reg(instr.rb).as_usize()?;
+                    let value = self
+                        .heap
+                        .map(map)?
+                        .get(index)
+                        .map(|(_, value)| *value)
+                        .ok_or(VmError::Trap(TrapCode::INDEX_OUT_OF_BOUNDS))?;
+                    self.set_reg(instr.rd, value);
+                }
+                Op::ArgCount => {
+                    let count = self
+                        .frames
+                        .last()
+                        .map(|frame| frame.argc as i32)
+                        .unwrap_or(0);
+                    self.set_reg(instr.rd, Value::I32(count));
+                }
+                Op::ArgAt => {
+                    let index = self.reg(instr.ra).as_usize()?;
+                    let value = self
+                        .frames
+                        .last()
+                        .and_then(|frame| {
+                            if index < frame.argc {
+                                frame.regs.get(index).copied()
+                            } else {
+                                None
+                            }
+                        })
+                        .unwrap_or(Value::Unit);
+                    self.set_reg(instr.rd, value);
+                }
+                Op::RefFunc => {
+                    let function = immediate_function(&instr)?;
+                    let reference = self.heap.closure_ref(function, Value::Unit)?;
+                    self.set_reg(instr.rd, Value::Ref(reference));
+                }
+                Op::ClosureNew => {
+                    let function = immediate_function(&instr)?;
+                    let env = self.reg(instr.ra);
+                    let reference = self.heap.closure_ref(function, env)?;
+                    self.set_reg(instr.rd, Value::Ref(reference));
+                }
+                Op::CallClosure => {
+                    let reference = self.reg(instr.ra).as_ref()?;
+                    let (function, env) = self.heap.closure(reference)?;
+                    let mut args = vec![env];
+                    args.extend(self.collect_args(instr.rb)?);
+                    let depth = self.frames.len();
+                    self.push_frame(function, args)?;
+                    self.call_returns.push((depth, instr.rd));
+                }
+                Op::SpawnClosure => {
+                    let reference = self.reg(instr.ra).as_ref()?;
+                    let (function, env) = self.heap.closure(reference)?;
+                    let mut args = vec![env];
+                    args.extend(self.collect_args(instr.rb)?);
+                    let task = self.heap.task_ref(function, args)?;
+                    self.set_reg(instr.rd, Value::Ref(task));
+                }
+                Op::PushHandler => {
+                    self.handlers.push(Handler {
+                        depth: self.frames.len(),
+                        target: instr.target as usize,
+                    });
+                }
+                Op::PopHandler => {
+                    self.handlers.pop();
+                }
+                Op::CatchValue => {
+                    let value = self.catch_value.take().unwrap_or(Value::Unit);
+                    self.set_reg(instr.rd, value);
+                }
+                Op::Throw => {
+                    let value = self.reg(instr.ra);
+                    loop {
+                        let Some(handler) = self.handlers.pop() else {
+                            return Err(VmError::Trap(TrapCode::UNHANDLED_EXCEPTION));
+                        };
+                        if handler.depth <= self.frames.len() {
+                            self.frames.truncate(handler.depth);
+                            if let Some(frame) = self.frames.last_mut() {
+                                frame.pc = handler.target;
+                            }
+                            self.catch_value = Some(value);
+                            break;
+                        }
+                    }
+                }
+                Op::I32Pow => self.bin_i32(instr.rd, instr.ra, instr.rb, |a, b| {
+                    if b < 0 { 0 } else { a.wrapping_pow(b as u32) }
+                })?,
+                Op::I64Pow => self.bin_i64(instr.rd, instr.ra, instr.rb, |a, b| {
+                    if b < 0 { 0 } else { a.wrapping_pow(b as u32) }
+                })?,
+                Op::F64Pow => self.bin_f64(instr.rd, instr.ra, instr.rb, libm::pow)?,
+
+                Op::CallImportAsync | Op::CallIndirect | Op::Yield => {
                     return Err(VmError::Unsupported("control instruction"));
                 }
                 other => return Err(VmError::Unsupported(op_name(other))),
@@ -717,14 +932,12 @@ impl Vm {
             .functions
             .get(function as usize)
             .ok_or(VmError::InvalidModule)?;
-        let signature = self
-            .module
-            .function_type(function)
-            .ok_or(VmError::InvalidModule)?;
-        if args.len() != signature.params.len() {
+        let registers = declaration.registers as usize;
+        if args.len() > registers {
             return Err(VmError::InvalidModule);
         }
-        let mut regs = vec![Value::Unit; declaration.registers as usize];
+        let argc = args.len();
+        let mut regs = vec![Value::Unit; registers];
         for (index, value) in args.into_iter().enumerate() {
             regs[index] = value;
         }
@@ -732,6 +945,7 @@ impl Vm {
             function,
             pc: 0,
             regs,
+            argc,
         });
         Ok(())
     }

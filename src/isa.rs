@@ -179,6 +179,30 @@ pub enum Op {
     F64Le = 0xB3,
     F64Gt = 0xB4,
     F64Ge = 0xB5,
+    ConstNull = 0xB6,
+    ConstUnit = 0xB7,
+    IsNullish = 0xB8,
+    ToString = 0xB9,
+    MapNew = 0xBA,
+    MapGet = 0xBB,
+    MapSet = 0xBC,
+    MapHas = 0xBD,
+    MapDelete = 0xBE,
+    MapLen = 0xBF,
+    MapKeyAt = 0xC0,
+    MapValueAt = 0xC1,
+    ArgCount = 0xC2,
+    RefFunc = 0xC3,
+    ClosureNew = 0xC4,
+    CallClosure = 0xC5,
+    PushHandler = 0xC6,
+    PopHandler = 0xC7,
+    CatchValue = 0xC8,
+    SpawnClosure = 0xC9,
+    ArgAt = 0xCA,
+    I32Pow = 0xCB,
+    I64Pow = 0xCC,
+    F64Pow = 0xCD,
     CancelTask = 0xCE,
     IsTaskCancelled = 0xCF,
 }
@@ -371,6 +395,30 @@ impl Op {
             0xB3 => Self::F64Le,
             0xB4 => Self::F64Gt,
             0xB5 => Self::F64Ge,
+            0xB6 => Self::ConstNull,
+            0xB7 => Self::ConstUnit,
+            0xB8 => Self::IsNullish,
+            0xB9 => Self::ToString,
+            0xBA => Self::MapNew,
+            0xBB => Self::MapGet,
+            0xBC => Self::MapSet,
+            0xBD => Self::MapHas,
+            0xBE => Self::MapDelete,
+            0xBF => Self::MapLen,
+            0xC0 => Self::MapKeyAt,
+            0xC1 => Self::MapValueAt,
+            0xC2 => Self::ArgCount,
+            0xC3 => Self::RefFunc,
+            0xC4 => Self::ClosureNew,
+            0xC5 => Self::CallClosure,
+            0xC6 => Self::PushHandler,
+            0xC7 => Self::PopHandler,
+            0xC8 => Self::CatchValue,
+            0xC9 => Self::SpawnClosure,
+            0xCA => Self::ArgAt,
+            0xCB => Self::I32Pow,
+            0xCC => Self::I64Pow,
+            0xCD => Self::F64Pow,
             0xCE => Self::CancelTask,
             0xCF => Self::IsTaskCancelled,
             _ => return None,
@@ -386,14 +434,14 @@ impl Op {
             | I32Load16S | I32Load32 | I64Load8U | I64Load8S | I64Load16U | I64Load16S
             | I64Load32U | I64Load32S | I64Load64 | F32Load | F64Load | I32Store8 | I32Store16
             | I32Store32 | I64Store8 | I64Store16 | I64Store32 | I64Store64 | F32Store
-            | F64Store => ImmKind::I32,
+            | F64Store | RefFunc | ClosureNew | PushHandler => ImmKind::I32,
             ConstI64 | ConstF64 => ImmKind::I64,
             _ => ImmKind::None,
         }
     }
 
     pub fn is_branch(self) -> bool {
-        matches!(self, Op::Jump | Op::BrIf | Op::BrIfNot)
+        matches!(self, Op::Jump | Op::BrIf | Op::BrIfNot | Op::PushHandler)
     }
 }
 
@@ -461,10 +509,14 @@ pub fn decode(code: &[u8], register_count: u8) -> Result<Vec<Instr>, DecodeError
         let rc = (word & 0x3F) as u8;
         // Some instruction fields carry counts or type indices, not registers.
         let check = match op {
-            Op::Call | Op::CallImport | Op::CallImportAsync | Op::Jump | Op::Trap => {
-                [false, false, false, false]
-            }
+            Op::Call
+            | Op::CallImport
+            | Op::CallImportAsync
+            | Op::Jump
+            | Op::Trap
+            | Op::PushHandler => [false, false, false, false],
             Op::Spawn => [true, false, false, false],
+            Op::CallClosure | Op::SpawnClosure => [true, true, false, false],
             Op::CallIndirect => [true, true, false, false],
             _ => [true, true, true, true],
         };

@@ -15,6 +15,10 @@ a set of `.juno` declaration files, one per importable module.
 | `os/location.juno` | `os:location` | `aster.location` | `location.read` |
 | `os/camera.juno` | `os:camera` | `aster.camera` | `camera.capture` |
 | `os/screen.juno` | `os:screen` | `aster.screen` | `screen.capture` |
+| `os/os.juno` | `os:os` | `aster.os` | none |
+| `os/path.juno` | `os:path` | `aster.path` | none |
+| `os/process.juno` | `os:process` | `aster.process` | `process.env` for environment access |
+| `os/random.juno` | `os:random` | `aster.random` | none |
 
 The compiler resolves every import through these files. For each declaration it
 looks up the same interface and method in the VM host ABI. If the declaration

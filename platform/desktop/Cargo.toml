@@ -14,3 +14,4 @@ path = "src/bin/astervm.rs"
 [dependencies]
 aster-avm = { path = "../.." }
 aster-platform-contract = { path = "../contracts" }
+getrandom = "0.3"

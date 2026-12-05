@@ -208,6 +208,129 @@ fn cancels_a_pending_task() {
 }
 
 #[test]
+fn runs_maps_and_nullish_values() {
+    let mut asm = Assembler::new();
+    asm.map_new(0);
+    asm.const_i32(1, 7);
+    asm.const_i32(2, 42);
+    asm.map_set(0, 1, 2);
+    asm.map_get(3, 0, 1);
+    asm.map_len(4, 0);
+    asm.const_i32(5, 1);
+    asm.reg3(Op::I32Add, 0, 3, 4);
+    asm.reg3(Op::I32Add, 0, 0, 5);
+    asm.ret();
+    let (code, data) = asm.finish();
+
+    let mut builder = ModuleBuilder::new();
+    let signature = builder.type_function(&[], Some(Type::I32));
+    let main = builder.function(signature, 8);
+    builder.code(main, code);
+    builder.export("main", main);
+    builder.memory(1, 1);
+    builder.data(data);
+    let module = Module::parse(&builder.build()).expect("module");
+
+    let (result, _) = run(module, &manifest_with(""), false);
+    assert_eq!(result, Ok(44));
+}
+
+#[test]
+fn runs_closure_calls() {
+    let mut callee = Assembler::new();
+    callee.reg(Op::Mov, 0, 1);
+    callee.const_i32(2, 1);
+    callee.reg3(Op::I32Add, 0, 0, 2);
+    callee.ret();
+    let (callee_code, callee_data) = callee.finish();
+
+    let mut main = Assembler::new();
+    main.ref_func(5, 0);
+    main.const_i32(0, 41);
+    main.call_closure(1, 5, 1);
+    main.reg(Op::Mov, 0, 1);
+    main.ret();
+    let (main_code, mut data) = main.finish();
+    data.extend(callee_data);
+
+    let mut builder = ModuleBuilder::new();
+    let callee_sig = builder.type_function(&[Type::AnyRef, Type::I32], Some(Type::I32));
+    let main_sig = builder.type_function(&[], Some(Type::I32));
+    let callee = builder.function(callee_sig, 4);
+    let main = builder.function(main_sig, 8);
+    builder.code(callee, callee_code);
+    builder.code(main, main_code);
+    builder.export("main", main);
+    builder.memory(1, 1);
+    builder.data(data);
+    let module = Module::parse(&builder.build()).expect("module");
+
+    let (result, _) = run(module, &manifest_with(""), false);
+    assert_eq!(result, Ok(42));
+}
+
+#[test]
+fn runs_relaxed_arguments_and_arg_at() {
+    let mut callee = Assembler::new();
+    callee.const_i32(1, 2);
+    callee.arg_at(2, 1);
+    callee.reg(Op::Mov, 0, 2);
+    callee.ret();
+    let (callee_code, callee_data) = callee.finish();
+
+    let mut main = Assembler::new();
+    main.const_i32(0, 10);
+    main.const_i32(1, 20);
+    main.const_i32(2, 30);
+    main.call(0, 3);
+    main.reg(Op::Mov, 0, 0);
+    main.ret();
+    let (main_code, mut data) = main.finish();
+    data.extend(callee_data);
+
+    let mut builder = ModuleBuilder::new();
+    let callee_sig = builder.type_function(&[Type::I32], Some(Type::I32));
+    let main_sig = builder.type_function(&[], Some(Type::I32));
+    let callee = builder.function(callee_sig, 4);
+    let main = builder.function(main_sig, 4);
+    builder.code(callee, callee_code);
+    builder.code(main, main_code);
+    builder.export("main", main);
+    builder.memory(1, 1);
+    builder.data(data);
+    let module = Module::parse(&builder.build()).expect("module");
+
+    let (result, _) = run(module, &manifest_with(""), false);
+    assert_eq!(result, Ok(30));
+}
+
+#[test]
+fn runs_throw_and_catch() {
+    let mut asm = Assembler::new();
+    asm.push_handler("caught");
+    asm.const_i32(0, 99);
+    asm.throw(0);
+    asm.const_i32(0, 0);
+    asm.ret();
+    asm.label("caught");
+    asm.catch_value(0);
+    asm.ret();
+    let (code, data) = asm.finish();
+
+    let mut builder = ModuleBuilder::new();
+    let signature = builder.type_function(&[], Some(Type::I32));
+    let main = builder.function(signature, 4);
+    builder.code(main, code);
+    builder.export("main", main);
+    builder.memory(1, 1);
+    builder.data(data);
+    let module = Module::parse(&builder.build()).expect("module");
+
+    let (result, _) = run(module, &manifest_with(""), false);
+    assert_eq!(result, Ok(99));
+}
+
+#[test]
 fn runs_linear_memory_strings_arrays_and_structs() {
     let mut asm = Assembler::new();
     let (text_offset, text_len) = asm.string("AVM");

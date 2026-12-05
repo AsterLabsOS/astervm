@@ -26,6 +26,7 @@ pub const PERMISSION_CLIPBOARD_WRITE: &str = "clipboard.write";
 pub const PERMISSION_LOCATION_READ: &str = "location.read";
 pub const PERMISSION_CAMERA_CAPTURE: &str = "camera.capture";
 pub const PERMISSION_SCREEN_CAPTURE: &str = "screen.capture";
+pub const PERMISSION_PROCESS_ENV: &str = "process.env";
 
 /// The largest app file the v0.1 host will read or write. The manifest may
 /// tighten this later; the VM and host enforce it independently of the app.
@@ -66,6 +67,7 @@ pub const PERMISSION_CATALOG: &[&str] = &[
     "input.monitor",
     "automation.control",
     "accessibility.control",
+    PERMISSION_PROCESS_ENV,
 ];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -75,6 +77,7 @@ pub enum HostResult {
     I64,
     Bool,
     String,
+    AnyRef,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -113,6 +116,37 @@ pub enum HostOp {
     LocationGet,
     CameraCapture,
     ScreenCapture,
+    OsPlatform,
+    OsArch,
+    OsHostname,
+    OsHomedir,
+    OsTmpdir,
+    OsUptime,
+    OsTotalMemory,
+    OsFreeMemory,
+    OsCpus,
+    OsUserInfo,
+    PathJoin,
+    PathBasename,
+    PathDirname,
+    PathExtname,
+    PathNormalize,
+    PathIsAbsolute,
+    PathSep,
+    ProcessArgv,
+    ProcessEnvGet,
+    ProcessEnvSet,
+    ProcessCwd,
+    ProcessChdir,
+    ProcessPid,
+    RandomBytes,
+    RandomNumber,
+    FsIsFile,
+    FsIsDir,
+    FsRename,
+    FsCopy,
+    FsAppendText,
+    NetFetch,
 }
 
 /// Resolve an import name to its one and only host operation.
@@ -268,6 +302,77 @@ pub fn resolve(interface: &str, method: &str) -> Option<HostSpec> {
             Some(PERMISSION_SCREEN_CAPTURE),
             0,
             HostResult::String,
+        ),
+        ("aster.os", "platform") => (HostOp::OsPlatform, None, 0, HostResult::String),
+        ("aster.os", "arch") => (HostOp::OsArch, None, 0, HostResult::String),
+        ("aster.os", "hostname") => (HostOp::OsHostname, None, 0, HostResult::String),
+        ("aster.os", "homedir") => (HostOp::OsHomedir, None, 0, HostResult::String),
+        ("aster.os", "tmpdir") => (HostOp::OsTmpdir, None, 0, HostResult::String),
+        ("aster.os", "uptime") => (HostOp::OsUptime, None, 0, HostResult::I64),
+        ("aster.os", "total_memory") => (HostOp::OsTotalMemory, None, 0, HostResult::I64),
+        ("aster.os", "free_memory") => (HostOp::OsFreeMemory, None, 0, HostResult::I64),
+        ("aster.os", "cpus") => (HostOp::OsCpus, None, 0, HostResult::AnyRef),
+        ("aster.os", "user_info") => (HostOp::OsUserInfo, None, 0, HostResult::AnyRef),
+        ("aster.path", "join") => (HostOp::PathJoin, None, 2, HostResult::String),
+        ("aster.path", "basename") => (HostOp::PathBasename, None, 1, HostResult::String),
+        ("aster.path", "dirname") => (HostOp::PathDirname, None, 1, HostResult::String),
+        ("aster.path", "extname") => (HostOp::PathExtname, None, 1, HostResult::String),
+        ("aster.path", "normalize") => (HostOp::PathNormalize, None, 1, HostResult::String),
+        ("aster.path", "is_absolute") => (HostOp::PathIsAbsolute, None, 1, HostResult::Bool),
+        ("aster.path", "sep") => (HostOp::PathSep, None, 0, HostResult::String),
+        ("aster.process", "argv") => (HostOp::ProcessArgv, None, 0, HostResult::AnyRef),
+        ("aster.process", "env_get") => (
+            HostOp::ProcessEnvGet,
+            Some(PERMISSION_PROCESS_ENV),
+            1,
+            HostResult::String,
+        ),
+        ("aster.process", "env_set") => (
+            HostOp::ProcessEnvSet,
+            Some(PERMISSION_PROCESS_ENV),
+            2,
+            HostResult::Unit,
+        ),
+        ("aster.process", "cwd") => (HostOp::ProcessCwd, None, 0, HostResult::String),
+        ("aster.process", "chdir") => (HostOp::ProcessChdir, None, 1, HostResult::Bool),
+        ("aster.process", "pid") => (HostOp::ProcessPid, None, 0, HostResult::I32),
+        ("aster.random", "bytes") => (HostOp::RandomBytes, None, 1, HostResult::String),
+        ("aster.random", "number") => (HostOp::RandomNumber, None, 1, HostResult::I64),
+        ("aster.fs", "is_file") => (
+            HostOp::FsIsFile,
+            Some(PERMISSION_FILES_READ),
+            1,
+            HostResult::Bool,
+        ),
+        ("aster.fs", "is_dir") => (
+            HostOp::FsIsDir,
+            Some(PERMISSION_FILES_READ),
+            1,
+            HostResult::Bool,
+        ),
+        ("aster.fs", "rename") => (
+            HostOp::FsRename,
+            Some(PERMISSION_FILES_WRITE),
+            2,
+            HostResult::Bool,
+        ),
+        ("aster.fs", "copy") => (
+            HostOp::FsCopy,
+            Some(PERMISSION_FILES_WRITE),
+            2,
+            HostResult::Bool,
+        ),
+        ("aster.fs", "append_text") => (
+            HostOp::FsAppendText,
+            Some(PERMISSION_FILES_WRITE),
+            2,
+            HostResult::Unit,
+        ),
+        ("aster.net", "fetch") => (
+            HostOp::NetFetch,
+            Some(PERMISSION_NETWORK_REQUEST),
+            3,
+            HostResult::AnyRef,
         ),
         _ => return None,
     };

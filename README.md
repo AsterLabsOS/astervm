@@ -66,6 +66,10 @@ sdk/os/clipboard.juno  aster.clipboard clipboard.read/write
 sdk/os/location.juno   aster.location location.read
 sdk/os/camera.juno     aster.camera   camera.capture
 sdk/os/screen.juno     aster.screen   screen.capture
+sdk/os/os.juno         aster.os       host OS information
+sdk/os/path.juno       aster.path     path manipulation
+sdk/os/process.juno    aster.process  argv/env/cwd/pid
+sdk/os/random.juno     aster.random   random bytes/numbers
 ```
 
 `HostOp` and `resolve` in `src/host.rs` are the authoritative ABI. Adding a

@@ -11,6 +11,8 @@ pub enum Object {
     Bytes(Vec<u8>),
     Array(Vec<Value>),
     Struct(Vec<Value>),
+    Map(Vec<(Value, Value)>),
+    Closure { function: u32, env: Value },
     Task(Task),
 }
 
@@ -107,6 +109,50 @@ impl Heap {
         self.alloc(Object::String(value.to_string()))
     }
 
+    pub fn map_ref(&mut self) -> Result<u32, VmError> {
+        self.alloc(Object::Map(Vec::new()))
+    }
+
+    pub fn map(&self, reference: u32) -> Result<&[(Value, Value)], VmError> {
+        match self.get(reference)? {
+            Object::Map(entries) => Ok(entries),
+            _ => Err(VmError::Trap(TrapCode::BAD_CAST)),
+        }
+    }
+
+    pub fn map_mut(&mut self, reference: u32) -> Result<&mut Vec<(Value, Value)>, VmError> {
+        match self.get_mut(reference)? {
+            Object::Map(entries) => Ok(entries),
+            _ => Err(VmError::Trap(TrapCode::BAD_CAST)),
+        }
+    }
+
+    pub fn closure_ref(&mut self, function: u32, env: Value) -> Result<u32, VmError> {
+        self.alloc(Object::Closure { function, env })
+    }
+
+    pub fn closure(&self, reference: u32) -> Result<(u32, Value), VmError> {
+        match self.get(reference)? {
+            Object::Closure { function, env } => Ok((*function, *env)),
+            _ => Err(VmError::Trap(TrapCode::BAD_CAST)),
+        }
+    }
+
+    pub fn values_equal(&self, left: Value, right: Value) -> bool {
+        match (left, right) {
+            (Value::Ref(a), Value::Ref(b)) => {
+                if a == b {
+                    return true;
+                }
+                match (self.get(a), self.get(b)) {
+                    (Ok(Object::String(a)), Ok(Object::String(b))) => a == b,
+                    _ => false,
+                }
+            }
+            _ => left == right,
+        }
+    }
+
     pub fn bytes_ref(&mut self, value: Vec<u8>) -> Result<u32, VmError> {
         self.alloc(Object::Bytes(value))
     }
@@ -149,6 +195,8 @@ impl Heap {
             Object::Bytes(_) => 0x0E,
             Object::Array(_) => 0x0A,
             Object::Struct(_) => 0x5F,
+            Object::Map(_) => 0x0B,
+            Object::Closure { .. } => 0x0C,
             Object::Task(_) => 0x09,
         })
     }

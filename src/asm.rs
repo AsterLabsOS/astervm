@@ -157,6 +157,99 @@ impl Assembler {
         self.reg(Op::IsTaskCancelled, dest, task);
     }
 
+    pub fn const_null(&mut self, dest: u8) {
+        self.reg(Op::ConstNull, dest, 0);
+    }
+
+    pub fn const_unit(&mut self, dest: u8) {
+        self.reg(Op::ConstUnit, dest, 0);
+    }
+
+    pub fn is_nullish(&mut self, dest: u8, value: u8) {
+        self.reg(Op::IsNullish, dest, value);
+    }
+
+    pub fn to_string(&mut self, dest: u8, value: u8) {
+        self.reg(Op::ToString, dest, value);
+    }
+
+    pub fn map_new(&mut self, dest: u8) {
+        self.reg(Op::MapNew, dest, 0);
+    }
+
+    pub fn map_get(&mut self, dest: u8, map: u8, key: u8) {
+        self.reg3(Op::MapGet, dest, map, key);
+    }
+
+    pub fn map_set(&mut self, map: u8, key: u8, value: u8) {
+        self.reg3(Op::MapSet, map, key, value);
+    }
+
+    pub fn map_has(&mut self, dest: u8, map: u8, key: u8) {
+        self.reg3(Op::MapHas, dest, map, key);
+    }
+
+    pub fn map_delete(&mut self, dest: u8, map: u8, key: u8) {
+        self.reg3(Op::MapDelete, dest, map, key);
+    }
+
+    pub fn map_len(&mut self, dest: u8, map: u8) {
+        self.reg(Op::MapLen, dest, map);
+    }
+
+    pub fn map_key_at(&mut self, dest: u8, map: u8, index: u8) {
+        self.reg3(Op::MapKeyAt, dest, map, index);
+    }
+
+    pub fn map_value_at(&mut self, dest: u8, map: u8, index: u8) {
+        self.reg3(Op::MapValueAt, dest, map, index);
+    }
+
+    pub fn arg_count(&mut self, dest: u8) {
+        self.reg(Op::ArgCount, dest, 0);
+    }
+
+    pub fn arg_at(&mut self, dest: u8, index: u8) {
+        self.reg(Op::ArgAt, dest, index);
+    }
+
+    pub fn ref_func(&mut self, dest: u8, function: u32) {
+        self.reg(Op::RefFunc, dest, 0);
+        self.imm(&(function as i32).to_le_bytes());
+    }
+
+    pub fn closure_new(&mut self, dest: u8, env: u8, function: u32) {
+        self.reg(Op::ClosureNew, dest, env);
+        self.imm(&(function as i32).to_le_bytes());
+    }
+
+    pub fn call_closure(&mut self, dest: u8, closure: u8, argc: u8) {
+        self.op(Op::CallClosure, dest, closure, argc, 0);
+    }
+
+    pub fn spawn_closure(&mut self, dest: u8, closure: u8, argc: u8) {
+        self.op(Op::SpawnClosure, dest, closure, argc, 0);
+    }
+
+    pub fn push_handler(&mut self, label: &str) {
+        self.op(Op::PushHandler, 0, 0, 0, 0);
+        let position = self.code.len();
+        self.imm(&0i32.to_le_bytes());
+        self.fixups.push((position, label.to_string()));
+    }
+
+    pub fn pop_handler(&mut self) {
+        self.simple(Op::PopHandler);
+    }
+
+    pub fn catch_value(&mut self, dest: u8) {
+        self.reg(Op::CatchValue, dest, 0);
+    }
+
+    pub fn throw(&mut self, value: u8) {
+        self.reg(Op::Throw, value, 0);
+    }
+
     pub fn ret(&mut self) {
         self.simple(Op::Ret);
     }

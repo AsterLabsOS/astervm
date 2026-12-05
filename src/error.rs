@@ -30,6 +30,8 @@ impl TrapCode {
     pub const TYPE_MISMATCH: Self = Self(0x16);
     /// A defined opcode or feature is not implemented by this runtime yet.
     pub const UNSUPPORTED: Self = Self(0x17);
+    /// A thrown value reached the root of the task without a handler.
+    pub const UNHANDLED_EXCEPTION: Self = Self(0x18);
 
     pub fn name(self) -> &'static str {
         match self {
@@ -56,6 +58,7 @@ impl TrapCode {
             Self::INTERNAL => "internal",
             Self::TYPE_MISMATCH => "type_mismatch",
             Self::UNSUPPORTED => "unsupported",
+            Self::UNHANDLED_EXCEPTION => "unhandled_exception",
             _ => "unknown",
         }
     }
