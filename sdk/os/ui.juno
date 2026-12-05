@@ -5,6 +5,7 @@
 
 extern function width(): number;
 extern function height(): number;
+extern function window(title: string, x: number, y: number, width: number, height: number): void;
 extern function clear(color: number): void;
 extern function fill_rect(x: number, y: number, width: number, height: number, color: number): void;
 extern function fill_round_rect(x: number, y: number, width: number, height: number, radius: number, color: number): void;

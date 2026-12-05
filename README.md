@@ -105,8 +105,14 @@ export function main(): number {
 
 Intrinsics: `Window`, `View`, `Text`, `Button`, `Spacer`, `Fragment`.
 Hooks: `useState` (returns a tuple `[value, setter]`), `useEffect`, `useMemo`,
-`useRef`. Rendering is full-tree with stable hook call order; events and a
-reconciliation pass come next.
+`useRef`.
+
+Each top-level `<Window>` becomes a retained window in a submitted scene. The
+compositor paints all windows back-to-front in one pass, clips every window to
+the part of the screen higher windows do not cover, and then draws the menu bar
+and dock above them. `Window` accepts explicit `x`, `y`, `width`, and `height`
+frame coordinates; without them a single window fills the desktop and multiple
+windows cascade. Covered windows are skipped entirely.
 
 `HostOp` and `resolve` in `src/host.rs` are the authoritative ABI. Adding a
 standard operation means adding a `HostOp`, a `resolve` entry, an SDK

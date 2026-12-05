@@ -2,7 +2,9 @@
 //
 // Pure Juno. JSX lowers to `AsterUI.createElement`; every app imports the
 // namespace from this module. The renderer turns a tree of intrinsic elements
-// (`Window`, `View`, `Text`, `Button`, `Fragment`) into the app's draw surface.
+// (`Window`, `View`, `Text`, `Button`, `Fragment`) into a retained scene of
+// top-level windows and submits it once. The platform compositor paints the
+// scene back-to-front, culls covered windows, and draws the shell chrome above.
 //
 // The first milestone is deliberately small but real: function components,
 // useState/useEffect/useMemo/useRef, and a Window-rooted renderer.
@@ -10,7 +12,7 @@
 import {
   width as __ui_width,
   height as __ui_height,
-  clear as __ui_clear,
+  window as __ui_window,
   fill_rect as __ui_fill_rect,
   fill_round_rect as __ui_fill_round_rect,
   text as __ui_text,
@@ -334,7 +336,7 @@ function __ui_draw(node: any, x: number, y: number, w: number, h: number): void 
   }
   const name: string = tag;
   if (name == "Window") {
-    __ui_draw_window(element, x, y, w, h);
+    __ui_draw_window_body(element, x, y, w, h);
   } else if (name == "View") {
     __ui_draw_view(element, x, y, w, h);
   } else if (name == "Text") {
@@ -471,22 +473,20 @@ function __ui_draw_children(children: any, x: number, y: number, w: number, h: n
   }
 }
 
-function __ui_draw_window(element: Map<string, any>, x: number, y: number, w: number, h: number): void {
+function __ui_draw_window_body(element: Map<string, any>, x: number, y: number, w: number, h: number): void {
   const props: Map<string, any> = element.get("props");
-  const title: string = props.get("title") ?? "Window";
-  const chrome: boolean = props.get("chrome") ?? true;
   const background: number = props.get("background") ?? 0x161b22;
   const radius: number = props.get("radius") ?? 10;
   const padding: number = props.get("padding") ?? 14;
   __ui_fill_round_rect(x, y, w, h, radius, background);
-  if (chrome) {
-    __ui_fill_round_rect(x, y, w, 30, radius, 0x0f131c);
-    __ui_text(x + 12, y + 8, 1, 0xf2f2f2, title);
-    __ui_fill_rect(x + 12, y + 29, w - 24, 1, 0x2b3442);
-    __ui_draw_children(element.get("children"), x + padding, y + 30 + padding, w - padding * 2, h - 30 - padding * 2, props);
-  } else {
-    __ui_draw_children(element.get("children"), x + padding, y + padding, w - padding * 2, h - padding * 2, props);
-  }
+  __ui_draw_children(
+    element.get("children"),
+    x + padding,
+    y + padding,
+    w - padding * 2,
+    h - padding * 2,
+    props
+  );
 }
 
 function __ui_draw_view(element: Map<string, any>, x: number, y: number, w: number, h: number): void {
@@ -566,27 +566,43 @@ function __ui_collect_windows(node: any, out: Map<string, any>): void {
   }
 }
 
+function __ui_draw_window_root(
+  window: Map<string, any>,
+  index: number,
+  count: number,
+  surface_width: number,
+  surface_height: number
+): void {
+  const props: Map<string, any> = window.get("props");
+  const title: string = props.get("title") ?? "Window";
+  const frame_x: number = props.get("x") ?? (count > 1 ? 40 + index * 36 : 0);
+  const frame_y: number = props.get("y") ?? (count > 1 ? 40 + index * 36 : 0);
+  const frame_width: number = props.get("width") ?? (count > 1 ? (surface_width * 3) / 4 : surface_width);
+  const frame_height: number = props.get("height") ?? (count > 1 ? (surface_height * 3) / 5 : surface_height);
+  __ui_window(title, frame_x, frame_y, frame_width, frame_height);
+  // The compositor owns the title bar and border; ask it for the client area
+  // it exposes for this frame.
+  __ui_draw_window_body(window, 0, 0, __ui_width(), __ui_height());
+}
+
 function __ui_draw_tree(tree: any): void {
-  __ui_clear(0x0d1117);
+  const surface_width = __ui_width();
+  const surface_height = __ui_height();
   const windows = __ui_windows_new();
   __ui_collect_windows(tree, windows);
   const count: number = windows.get("length") ?? 0;
   if (count == 0) {
+    __ui_window("", 0, 0, surface_width, surface_height);
     __ui_draw(tree, 0, 0, __ui_width(), __ui_height());
-  } else if (count == 1) {
-    const window: Map<string, any> = windows.get("0");
-    __ui_draw_window(window, 0, 0, __ui_width(), __ui_height());
-  } else {
-    const gap = 10;
-    const each: number = (__ui_height() - gap * (count - 1)) / count;
-    let cursor = 0;
-    let index = 0;
-    while (index < count) {
-      const window: Map<string, any> = windows.get(`${index}`);
-      __ui_draw_window(window, 0, cursor, __ui_width(), each);
-      cursor += each + gap;
-      index += 1;
-    }
+    __ui_present();
+    return;
+  }
+
+  let index = 0;
+  while (index < count) {
+    const window: Map<string, any> = windows.get(`${index}`);
+    __ui_draw_window_root(window, index, count, surface_width, surface_height);
+    index += 1;
   }
   __ui_present();
 }

@@ -29,6 +29,8 @@ pub struct DesktopHost {
     started: Instant,
     ui_state: Option<Value>,
     ui_log: bool,
+    ui_windows: usize,
+    ui_content: Option<(i32, i32)>,
 }
 
 impl DesktopHost {
@@ -42,6 +44,8 @@ impl DesktopHost {
             started: Instant::now(),
             ui_state: None,
             ui_log: std::env::var_os("ASTERVM_UI_LOG").is_some(),
+            ui_windows: 0,
+            ui_content: None,
         }
     }
 
@@ -78,8 +82,28 @@ impl Platform for DesktopHost {
                 let _ = writeln!(stderr, "{text}");
                 Ok(Value::Unit)
             }
-            HostOp::UiWidth => Ok(Value::I32(self.width)),
-            HostOp::UiHeight => Ok(Value::I32(self.height)),
+            HostOp::UiWidth => Ok(Value::I32(
+                self.ui_content.map(|content| content.0).unwrap_or(self.width),
+            )),
+            HostOp::UiHeight => Ok(Value::I32(
+                self.ui_content.map(|content| content.1).unwrap_or(self.height),
+            )),
+            HostOp::UiWindow => {
+                let title = context.string(args[0])?.to_string();
+                let x = args[1].as_i32().unwrap_or(0);
+                let y = args[2].as_i32().unwrap_or(0);
+                let width = args[3].as_i32().unwrap_or(0);
+                let height = args[4].as_i32().unwrap_or(0);
+                // Mirrors the compositor chrome at scale 1: one-pixel border
+                // and a 40px title bar. The renderer only needs a consistent
+                // client size for layout in this headless platform.
+                self.ui_content = Some(((width - 2).max(0), (height - 41).max(0)));
+                self.ui_windows += 1;
+                if self.ui_log {
+                    eprintln!("[ui] window {title:?} frame {width}x{height} at {x},{y}");
+                }
+                Ok(Value::Unit)
+            }
             HostOp::UiClear => {
                 if self.ui_log {
                     eprintln!("[ui] clear");
@@ -126,8 +150,10 @@ impl Platform for DesktopHost {
             }
             HostOp::UiPresent => {
                 if self.ui_log {
-                    eprintln!("[ui] present");
+                    eprintln!("[ui] present scene windows={}", self.ui_windows);
                 }
+                self.ui_windows = 0;
+                self.ui_content = None;
                 Ok(Value::Unit)
             }
             HostOp::RuntimeKind => {

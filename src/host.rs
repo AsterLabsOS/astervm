@@ -97,6 +97,7 @@ pub enum HostOp {
     LogWrite,
     UiWidth,
     UiHeight,
+    UiWindow,
     UiClear,
     UiFillRect,
     UiFillRoundRect,
@@ -205,6 +206,12 @@ pub fn resolve(interface: &str, method: &str) -> Option<HostSpec> {
             Some(PERMISSION_UI_WINDOW),
             0,
             HostResult::I32,
+        ),
+        ("aster.ui", "window") => (
+            HostOp::UiWindow,
+            Some(PERMISSION_UI_WINDOW),
+            5,
+            HostResult::Unit,
         ),
         ("aster.ui", "clear") => (
             HostOp::UiClear,
