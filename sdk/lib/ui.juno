@@ -70,6 +70,7 @@ function __ui_runtime(): Map<string, any> {
     runtime.set("focusables", new Map<string, any>());
     runtime.set("inputs", new Map<string, any>());
     runtime.set("input_values", new Map<string, any>());
+    runtime.set("input_carets", new Map<string, any>());
     runtime.set("focus_id", "");
     runtime.set("next_event", 1);
   }
@@ -140,6 +141,12 @@ function __ui_schedule(): void {
   const rendering: boolean = runtime.get("rendering") ?? false;
   if (rendering) {
     runtime.set("pending", true);
+    return;
+  }
+  // While an event is being dispatched, state changes are coalesced into the
+  // single render that the dispatch wrapper performs afterwards.
+  const dispatching: boolean = runtime.get("dispatching") ?? false;
+  if (dispatching) {
     return;
   }
   __ui_render_root();
@@ -329,6 +336,17 @@ function __ui_register_input(
   }
   record.set("value", current);
   props.set("value", current);
+  let caret: number = current.length;
+  const carets: Map<string, any> = runtime.get("input_carets");
+  const saved_caret = carets.get(state_key);
+  if (saved_caret != null) {
+    const position: number = saved_caret;
+    if (position >= 0 && position <= current.length) {
+      caret = position;
+    }
+  }
+  record.set("caret", caret);
+  props.set("caret", caret);
   const placeholder = props.get("placeholder");
   if (placeholder != null) {
     record.set("placeholder", `${placeholder}`);
@@ -486,7 +504,6 @@ function __ui_focus_next(): void {
   }
   const next = (index + 1) % count;
   runtime.set("focus_id", `${focusables.get(`${next}`)}`);
-  __ui_render_root();
 }
 
 function __ui_edit_input(focus_id: string, value: string): void {
@@ -498,17 +515,46 @@ function __ui_edit_input(focus_id: string, value: string): void {
   }
   const record: Map<string, any> = input;
   const current: string = `${record.get("value") ?? ""}`;
+  let caret: number = record.get("caret") ?? current.length;
+  if (caret < 0) {
+    caret = 0;
+  }
+  if (caret > current.length) {
+    caret = current.length;
+  }
   let next: string = current;
   let edited = false;
-  if (value == "backspace") {
-    if (current.length > 0) {
-      next = current.substring(0, current.length - 1);
+  if (value == "left") {
+    if (caret > 0) {
+      caret -= 1;
+    }
+  } else if (value == "right") {
+    if (caret < current.length) {
+      caret += 1;
+    }
+  } else if (value == "home") {
+    caret = 0;
+  } else if (value == "end") {
+    caret = current.length;
+  } else if (value == "backspace") {
+    if (caret > 0) {
+      next = current.substring(0, caret - 1) + current.substring(caret);
+      caret -= 1;
+      edited = true;
+    }
+  } else if (value == "delete") {
+    if (caret < current.length) {
+      next = current.substring(0, caret) + current.substring(caret + 1);
       edited = true;
     }
   } else if (value.length == 1) {
-    next = current + value;
+    next = current.substring(0, caret) + value + current.substring(caret);
+    caret += value.length;
     edited = true;
   }
+  record.set("caret", caret);
+  const carets: Map<string, any> = runtime.get("input_carets");
+  carets.set(`${record.get("state")}`, caret);
   if (!edited) {
     return;
   }
@@ -522,7 +568,7 @@ function __ui_edit_input(focus_id: string, value: string): void {
   }
 }
 
-function __ui_dispatch(event: any): void {
+function __ui_dispatch_event(event: any): void {
   if (!__ui_is_array(event)) {
     return;
   }
@@ -544,7 +590,6 @@ function __ui_dispatch(event: any): void {
       const callback: __UiCallback = handler;
       callback();
     }
-    __ui_render_root();
     return;
   }
   if (kind != "key") {
@@ -573,5 +618,13 @@ function __ui_dispatch(event: any): void {
       callback();
     }
   }
+}
+
+/// Dispatch one host event, coalescing every state change into one render.
+function __ui_dispatch(event: any): void {
+  const runtime = __ui_runtime();
+  runtime.set("dispatching", true);
+  __ui_dispatch_event(event);
+  runtime.set("dispatching", false);
   __ui_render_root();
 }
