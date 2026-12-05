@@ -9,6 +9,7 @@ extern function window(title: string, x: number, y: number, width: number, heigh
 extern function tree(root: any): void;
 extern function stylesheet(css: string): void;
 extern function wait_event(): any;
+extern function edit_text(id: string, text: string, caret: number, selection_start: number, selection_end: number): void;
 extern function clear(color: number): void;
 extern function fill_rect(x: number, y: number, width: number, height: number, color: number): void;
 extern function fill_round_rect(x: number, y: number, width: number, height: number, radius: number, color: number): void;

@@ -13,6 +13,7 @@ import {
   tree as __ui_tree,
   stylesheet as __ui_stylesheet,
   wait_event as __ui_wait_event,
+  edit_text as __ui_edit_text,
   present as __ui_present
 } from "os:ui";
 import { kind as __vm_kind, ui as __runtime_ui } from "os:runtime";
@@ -70,6 +71,7 @@ function __ui_runtime(): Map<string, any> {
     runtime.set("focusables", new Map<string, any>());
     runtime.set("inputs", new Map<string, any>());
     runtime.set("input_values", new Map<string, any>());
+    runtime.set("input_provided", new Map<string, any>());
     runtime.set("input_carets", new Map<string, any>());
     runtime.set("input_anchors", new Map<string, any>());
     runtime.set("clipboard", "");
@@ -348,7 +350,25 @@ function __ui_register_input(
   const provided = props.get("value");
   let current = "";
   if (provided != null) {
-    current = `${provided}`;
+    const provided_text: string = `${provided}`;
+    const provided_map: Map<string, any> = runtime.get("input_provided");
+    const values: Map<string, any> = runtime.get("input_values");
+    const saved = values.get(state_key);
+    const previous = provided_map.get(state_key);
+    if (previous != null && `${previous}` != provided_text) {
+      // The bound value changed since the last render, so the app is driving
+      // the field (a reset, a form fill, or its own onChange). It wins.
+      current = provided_text;
+    } else if (saved != null && `${saved}` != provided_text) {
+      // The host fast path already painted this text but the bound state has
+      // not caught up yet. Keeping the typed value prevents a deferred full
+      // render from visibly erasing what the user just typed.
+      current = `${saved}`;
+    } else {
+      current = provided_text;
+    }
+    values.set(state_key, current);
+    provided_map.set(state_key, provided_text);
   } else {
     const values: Map<string, any> = runtime.get("input_values");
     const saved = values.get(state_key);
@@ -546,7 +566,8 @@ function __ui_commit_input(
   next: string,
   caret: number,
   anchor: number,
-  edited: boolean
+  edited: boolean,
+  focus_id: string
 ): void {
   const runtime = __ui_runtime();
   const state = `${record.get("state")}`;
@@ -556,6 +577,9 @@ function __ui_commit_input(
   carets.set(state, caret);
   const anchors: Map<string, any> = runtime.get("input_anchors");
   anchors.set(state, anchor);
+  const start = caret < anchor ? caret : anchor;
+  const end = caret < anchor ? anchor : caret;
+  __ui_edit_text(focus_id, next, caret, start, end);
   if (!edited) {
     return;
   }
@@ -674,7 +698,27 @@ function __ui_edit_input(focus_id: string, value: string): void {
     anchor = caret;
     edited = true;
   }
-  __ui_commit_input(record, next, caret, anchor, edited);
+  const handled =
+    value == "left" ||
+    value == "right" ||
+    value == "home" ||
+    value == "end" ||
+    value == "shift+left" ||
+    value == "shift+right" ||
+    value == "shift+home" ||
+    value == "shift+end" ||
+    value == "backspace" ||
+    value == "delete" ||
+    value == "ctrl+a" ||
+    value == "ctrl+c" ||
+    value == "ctrl+x" ||
+    value == "ctrl+v" ||
+    value.length == 1;
+  if (!handled) {
+    return;
+  }
+  __ui_commit_input(record, next, caret, anchor, edited, focus_id);
+  runtime.set("defer_render", true);
 }
 
 function __ui_dispatch_event(event: any): void {
@@ -694,6 +738,9 @@ function __ui_dispatch_event(event: any): void {
   }
   if (kind == "blur") {
     runtime.set("app_focused", false);
+    return;
+  }
+  if (kind == "render") {
     return;
   }
   if (kind == "click") {
@@ -729,20 +776,32 @@ function __ui_dispatch_event(event: any): void {
   }
   __ui_edit_input(focus_id, value);
   if (value == "enter" || value == " ") {
-    const handlers: Map<string, any> = runtime.get("handlers");
-    const handler = handlers.get(focus_id);
-    if (handler != null && __ui_is_function(handler)) {
-      const callback: __UiCallback = handler;
-      callback();
+    // Space is text inside a field. Only activate click handlers on controls
+    // that are not editable inputs; otherwise a sentence with spaces could
+    // trigger the field's click action and replace its contents.
+    const inputs: Map<string, any> = runtime.get("inputs");
+    if (!inputs.has(focus_id)) {
+      const handlers: Map<string, any> = runtime.get("handlers");
+      const handler = handlers.get(focus_id);
+      if (handler != null && __ui_is_function(handler)) {
+        const callback: __UiCallback = handler;
+        callback();
+      }
     }
   }
 }
 
 /// Dispatch one host event, coalescing every state change into one render.
+/// Text edits are painted immediately through the host's edit_text fast path;
+/// the full tree render is deferred until the input task reports idle.
 function __ui_dispatch(event: any): void {
   const runtime = __ui_runtime();
   runtime.set("dispatching", true);
   __ui_dispatch_event(event);
   runtime.set("dispatching", false);
-  __ui_render_root();
+  const deferred: boolean = runtime.get("defer_render") ?? false;
+  runtime.set("defer_render", false);
+  if (!deferred) {
+    __ui_render_root();
+  }
 }

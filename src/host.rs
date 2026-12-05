@@ -101,6 +101,7 @@ pub enum HostOp {
     UiTree,
     UiStylesheet,
     UiWaitEvent,
+    UiEditText,
     UiClear,
     UiFillRect,
     UiFillRoundRect,
@@ -262,6 +263,12 @@ pub fn resolve(interface: &str, method: &str) -> Option<HostSpec> {
             HostOp::UiPresent,
             Some(PERMISSION_UI_WINDOW),
             0,
+            HostResult::Unit,
+        ),
+        ("aster.ui", "edit_text") => (
+            HostOp::UiEditText,
+            Some(PERMISSION_UI_WINDOW),
+            5,
             HostResult::Unit,
         ),
         ("aster.notify", "post") => (
