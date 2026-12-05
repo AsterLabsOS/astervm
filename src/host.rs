@@ -112,6 +112,7 @@ pub enum HostOp {
     FsWriteText,
     FsExists,
     AssetGet,
+    AssetBytes,
     FsDelete,
     FsCreateDir,
     ClipboardReadText,
@@ -129,6 +130,7 @@ pub enum HostOp {
     OsFreeMemory,
     OsCpus,
     OsUserInfo,
+    AccountCurrent,
     PathJoin,
     PathBasename,
     PathDirname,
@@ -453,6 +455,20 @@ pub fn resolve(interface: &str, method: &str) -> Option<HostSpec> {
             Some(PERMISSION_ASSETS_READ),
             1,
             HostResult::String,
+        ),
+        ("aster.assets", "getPackageAssetBytes") => (
+            HostOp::AssetBytes,
+            Some(PERMISSION_ASSETS_READ),
+            1,
+            HostResult::AnyRef,
+        ),
+        // A service-backed account query. The host asks accountd for the
+        // current record instead of trusting a cached caller-supplied value.
+        ("aster.account", "currentUser") => (
+            HostOp::AccountCurrent,
+            Some(PERMISSION_ACCOUNT_READ),
+            0,
+            HostResult::AnyRef,
         ),
         ("aster.os", "release") => (HostOp::OsRelease, None, 0, HostResult::String),
         ("aster.os", "type") => (HostOp::OsType, None, 0, HostResult::String),

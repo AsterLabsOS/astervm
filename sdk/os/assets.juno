@@ -4,3 +4,6 @@
 // call returns only the requested asset, and only to the app that owns it.
 
 extern function getPackageAsset(key: string): string;
+
+// Binary variant: returns the asset as an array of byte values.
+extern function getPackageAssetBytes(key: string): number[];

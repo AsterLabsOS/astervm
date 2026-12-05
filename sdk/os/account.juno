@@ -1,0 +1,12 @@
+// account: a read-only view of the signed-in account.
+//
+// The host asks the account service for the current record. An app never sees
+// hashes or the store, and must declare `account.read` in its manifest.
+
+extern function currentUser(): {
+  username: string,
+  fullname: string,
+  homedir: string,
+  hint: string,
+  showHint: boolean
+};

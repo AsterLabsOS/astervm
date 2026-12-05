@@ -877,4 +877,14 @@ fn account_and_asset_imports_require_their_permissions() {
     assert_eq!(asset.op, HostOp::AssetGet);
     assert_eq!(asset.permission, Some("assets.read"));
     assert_eq!(asset.params, 1);
+
+    let bytes = resolve("aster.assets", "getPackageAssetBytes").expect("binary asset import");
+    assert_eq!(bytes.op, HostOp::AssetBytes);
+    assert_eq!(bytes.permission, Some("assets.read"));
+    assert_eq!(bytes.params, 1);
+
+    let account = resolve("aster.account", "currentUser").expect("account import");
+    assert_eq!(account.op, HostOp::AccountCurrent);
+    assert_eq!(account.permission, Some("account.read"));
+    assert_eq!(account.params, 0);
 }
