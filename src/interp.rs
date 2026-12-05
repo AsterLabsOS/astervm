@@ -907,6 +907,7 @@ impl Vm {
             (HostResult::String, Value::Ref(reference)) if self.heap.string(reference).is_ok() => {
                 Ok(result)
             }
+            (HostResult::AnyRef, Value::Ref(_)) => Ok(result),
             _ => Err(VmError::Host(HostError::INTERNAL)),
         }
     }

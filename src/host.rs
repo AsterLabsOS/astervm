@@ -108,8 +108,6 @@ pub enum HostOp {
     FsWriteText,
     FsExists,
     FsDelete,
-    FsList,
-    FsSize,
     FsCreateDir,
     ClipboardReadText,
     ClipboardWriteText,
@@ -134,19 +132,48 @@ pub enum HostOp {
     PathIsAbsolute,
     PathSep,
     ProcessArgv,
-    ProcessEnvGet,
-    ProcessEnvSet,
     ProcessCwd,
     ProcessChdir,
     ProcessPid,
     RandomBytes,
     RandomNumber,
-    FsIsFile,
-    FsIsDir,
     FsRename,
     FsCopy,
     FsAppendText,
+    FsReaddir,
+    FsStat,
+    FsRealpath,
+    FsTruncate,
     NetFetch,
+    PathRelative,
+    PathResolve,
+    PathDelimiter,
+    PathToNamespaced,
+    OsRelease,
+    OsType,
+    OsMachine,
+    OsEndianness,
+    OsVersion,
+    OsDevNull,
+    OsEol,
+    OsAvailableParallelism,
+    OsLoadavg,
+    OsNetworkInterfaces,
+    ProcessEnv,
+    ProcessArgv0,
+    ProcessExecPath,
+    ProcessExecArgv,
+    ProcessPpid,
+    ProcessPlatform,
+    ProcessVersion,
+    ProcessUptime,
+    ProcessHrtime,
+    ProcessMemoryUsage,
+    ProcessCpuUsage,
+    ProcessTitle,
+    ProcessUmask,
+    CryptoRandomUuid,
+    CryptoTimingSafeEqual,
 }
 
 /// Resolve an import name to its one and only host operation.
@@ -236,43 +263,7 @@ pub fn resolve(interface: &str, method: &str) -> Option<HostSpec> {
             0,
             HostResult::I64,
         ),
-        ("aster.fs", "read_text") => (
-            HostOp::FsReadText,
-            Some("files.read"),
-            1,
-            HostResult::String,
-        ),
-        ("aster.fs", "write_text") => (
-            HostOp::FsWriteText,
-            Some("files.write"),
-            2,
-            HostResult::Unit,
-        ),
-        ("aster.fs", "exists") => (HostOp::FsExists, Some("files.read"), 1, HostResult::Bool),
-        ("aster.fs", "remove") => (
-            HostOp::FsDelete,
-            Some(PERMISSION_FILES_DELETE),
-            1,
-            HostResult::Bool,
-        ),
-        ("aster.fs", "list") => (
-            HostOp::FsList,
-            Some(PERMISSION_FILES_READ),
-            1,
-            HostResult::String,
-        ),
-        ("aster.fs", "size") => (
-            HostOp::FsSize,
-            Some(PERMISSION_FILES_READ),
-            1,
-            HostResult::I64,
-        ),
-        ("aster.fs", "create_dir") => (
-            HostOp::FsCreateDir,
-            Some(PERMISSION_FILES_CREATE),
-            1,
-            HostResult::Unit,
-        ),
+
         ("aster.clipboard", "read_text") => (
             HostOp::ClipboardReadText,
             Some(PERMISSION_CLIPBOARD_READ),
@@ -309,71 +300,177 @@ pub fn resolve(interface: &str, method: &str) -> Option<HostSpec> {
         ("aster.os", "homedir") => (HostOp::OsHomedir, None, 0, HostResult::String),
         ("aster.os", "tmpdir") => (HostOp::OsTmpdir, None, 0, HostResult::String),
         ("aster.os", "uptime") => (HostOp::OsUptime, None, 0, HostResult::I64),
-        ("aster.os", "total_memory") => (HostOp::OsTotalMemory, None, 0, HostResult::I64),
-        ("aster.os", "free_memory") => (HostOp::OsFreeMemory, None, 0, HostResult::I64),
         ("aster.os", "cpus") => (HostOp::OsCpus, None, 0, HostResult::AnyRef),
-        ("aster.os", "user_info") => (HostOp::OsUserInfo, None, 0, HostResult::AnyRef),
         ("aster.path", "join") => (HostOp::PathJoin, None, 2, HostResult::String),
         ("aster.path", "basename") => (HostOp::PathBasename, None, 1, HostResult::String),
         ("aster.path", "dirname") => (HostOp::PathDirname, None, 1, HostResult::String),
         ("aster.path", "extname") => (HostOp::PathExtname, None, 1, HostResult::String),
         ("aster.path", "normalize") => (HostOp::PathNormalize, None, 1, HostResult::String),
-        ("aster.path", "is_absolute") => (HostOp::PathIsAbsolute, None, 1, HostResult::Bool),
+
+        ("aster.path", "isAbsolute") => (HostOp::PathIsAbsolute, None, 1, HostResult::Bool),
         ("aster.path", "sep") => (HostOp::PathSep, None, 0, HostResult::String),
         ("aster.process", "argv") => (HostOp::ProcessArgv, None, 0, HostResult::AnyRef),
-        ("aster.process", "env_get") => (
-            HostOp::ProcessEnvGet,
-            Some(PERMISSION_PROCESS_ENV),
-            1,
-            HostResult::String,
-        ),
-        ("aster.process", "env_set") => (
-            HostOp::ProcessEnvSet,
-            Some(PERMISSION_PROCESS_ENV),
-            2,
-            HostResult::Unit,
-        ),
+
         ("aster.process", "cwd") => (HostOp::ProcessCwd, None, 0, HostResult::String),
         ("aster.process", "chdir") => (HostOp::ProcessChdir, None, 1, HostResult::Bool),
         ("aster.process", "pid") => (HostOp::ProcessPid, None, 0, HostResult::I32),
-        ("aster.random", "bytes") => (HostOp::RandomBytes, None, 1, HostResult::String),
-        ("aster.random", "number") => (HostOp::RandomNumber, None, 1, HostResult::I64),
-        ("aster.fs", "is_file") => (
-            HostOp::FsIsFile,
-            Some(PERMISSION_FILES_READ),
-            1,
-            HostResult::Bool,
-        ),
-        ("aster.fs", "is_dir") => (
-            HostOp::FsIsDir,
-            Some(PERMISSION_FILES_READ),
-            1,
-            HostResult::Bool,
-        ),
-        ("aster.fs", "rename") => (
-            HostOp::FsRename,
-            Some(PERMISSION_FILES_WRITE),
-            2,
-            HostResult::Bool,
-        ),
-        ("aster.fs", "copy") => (
-            HostOp::FsCopy,
-            Some(PERMISSION_FILES_WRITE),
-            2,
-            HostResult::Bool,
-        ),
-        ("aster.fs", "append_text") => (
-            HostOp::FsAppendText,
-            Some(PERMISSION_FILES_WRITE),
-            2,
-            HostResult::Unit,
-        ),
+
+        ("aster.random", "randomBytes") => (HostOp::RandomBytes, None, 1, HostResult::String),
+        ("aster.random", "randomInt") => (HostOp::RandomNumber, None, 1, HostResult::I64),
+
         ("aster.net", "fetch") => (
             HostOp::NetFetch,
             Some(PERMISSION_NETWORK_REQUEST),
             3,
             HostResult::AnyRef,
         ),
+        // Node-compatible aliases for the standard filesystem surface.
+        ("aster.fs", "readFileSync") => (
+            HostOp::FsReadText,
+            Some(PERMISSION_FILES_READ),
+            1,
+            HostResult::String,
+        ),
+        ("aster.fs", "writeFileSync") => (
+            HostOp::FsWriteText,
+            Some(PERMISSION_FILES_WRITE),
+            2,
+            HostResult::Unit,
+        ),
+        ("aster.fs", "appendFileSync") => (
+            HostOp::FsAppendText,
+            Some(PERMISSION_FILES_WRITE),
+            2,
+            HostResult::Unit,
+        ),
+        ("aster.fs", "existsSync") => (
+            HostOp::FsExists,
+            Some(PERMISSION_FILES_READ),
+            1,
+            HostResult::Bool,
+        ),
+        ("aster.fs", "accessSync") => (
+            HostOp::FsExists,
+            Some(PERMISSION_FILES_READ),
+            1,
+            HostResult::Bool,
+        ),
+        ("aster.fs", "renameSync") => (
+            HostOp::FsRename,
+            Some(PERMISSION_FILES_WRITE),
+            2,
+            HostResult::Bool,
+        ),
+        ("aster.fs", "copyFileSync") => (
+            HostOp::FsCopy,
+            Some(PERMISSION_FILES_WRITE),
+            2,
+            HostResult::Bool,
+        ),
+        ("aster.fs", "unlinkSync") => (
+            HostOp::FsDelete,
+            Some(PERMISSION_FILES_DELETE),
+            1,
+            HostResult::Bool,
+        ),
+        ("aster.fs", "rmSync") => (
+            HostOp::FsDelete,
+            Some(PERMISSION_FILES_DELETE),
+            1,
+            HostResult::Bool,
+        ),
+        ("aster.fs", "rmdirSync") => (
+            HostOp::FsDelete,
+            Some(PERMISSION_FILES_DELETE),
+            1,
+            HostResult::Bool,
+        ),
+        ("aster.fs", "mkdirSync") => (
+            HostOp::FsCreateDir,
+            Some(PERMISSION_FILES_CREATE),
+            1,
+            HostResult::Unit,
+        ),
+        ("aster.fs", "readdirSync") => (
+            HostOp::FsReaddir,
+            Some(PERMISSION_FILES_READ),
+            1,
+            HostResult::AnyRef,
+        ),
+        ("aster.fs", "statSync") => (
+            HostOp::FsStat,
+            Some(PERMISSION_FILES_READ),
+            1,
+            HostResult::AnyRef,
+        ),
+        ("aster.fs", "lstatSync") => (
+            HostOp::FsStat,
+            Some(PERMISSION_FILES_READ),
+            1,
+            HostResult::AnyRef,
+        ),
+        ("aster.fs", "realpathSync") => (
+            HostOp::FsRealpath,
+            Some(PERMISSION_FILES_READ),
+            1,
+            HostResult::String,
+        ),
+        ("aster.fs", "truncateSync") => (
+            HostOp::FsTruncate,
+            Some(PERMISSION_FILES_WRITE),
+            2,
+            HostResult::Unit,
+        ), // Node-compatible path surface.
+        ("aster.path", "relative") => (HostOp::PathRelative, None, 2, HostResult::String),
+        ("aster.path", "resolve") => (HostOp::PathResolve, None, 1, HostResult::String),
+        ("aster.path", "delimiter") => (HostOp::PathDelimiter, None, 0, HostResult::String),
+        ("aster.path", "toNamespacedPath") => {
+            (HostOp::PathToNamespaced, None, 1, HostResult::String)
+        }
+        // Node-compatible os surface.
+        ("aster.os", "totalmem") => (HostOp::OsTotalMemory, None, 0, HostResult::I64),
+        ("aster.os", "freemem") => (HostOp::OsFreeMemory, None, 0, HostResult::I64),
+        ("aster.os", "userInfo") => (HostOp::OsUserInfo, None, 0, HostResult::AnyRef),
+        ("aster.os", "release") => (HostOp::OsRelease, None, 0, HostResult::String),
+        ("aster.os", "type") => (HostOp::OsType, None, 0, HostResult::String),
+        ("aster.os", "machine") => (HostOp::OsMachine, None, 0, HostResult::String),
+        ("aster.os", "endianness") => (HostOp::OsEndianness, None, 0, HostResult::String),
+        ("aster.os", "version") => (HostOp::OsVersion, None, 0, HostResult::String),
+        ("aster.os", "devNull") => (HostOp::OsDevNull, None, 0, HostResult::String),
+        ("aster.os", "EOL") => (HostOp::OsEol, None, 0, HostResult::String),
+        ("aster.os", "availableParallelism") => {
+            (HostOp::OsAvailableParallelism, None, 0, HostResult::I32)
+        }
+        ("aster.os", "loadavg") => (HostOp::OsLoadavg, None, 0, HostResult::AnyRef),
+        ("aster.os", "networkInterfaces") => {
+            (HostOp::OsNetworkInterfaces, None, 0, HostResult::AnyRef)
+        }
+        // Node-compatible process surface.
+        ("aster.process", "env") => (
+            HostOp::ProcessEnv,
+            Some(PERMISSION_PROCESS_ENV),
+            0,
+            HostResult::AnyRef,
+        ),
+        ("aster.process", "argv0") => (HostOp::ProcessArgv0, None, 0, HostResult::String),
+        ("aster.process", "execPath") => (HostOp::ProcessExecPath, None, 0, HostResult::String),
+        ("aster.process", "execArgv") => (HostOp::ProcessExecArgv, None, 0, HostResult::AnyRef),
+        ("aster.process", "ppid") => (HostOp::ProcessPpid, None, 0, HostResult::I32),
+        ("aster.process", "platform") => (HostOp::ProcessPlatform, None, 0, HostResult::String),
+        ("aster.process", "version") => (HostOp::ProcessVersion, None, 0, HostResult::String),
+        ("aster.process", "uptime") => (HostOp::ProcessUptime, None, 0, HostResult::I64),
+        ("aster.process", "hrtime") => (HostOp::ProcessHrtime, None, 0, HostResult::AnyRef),
+        ("aster.process", "memoryUsage") => {
+            (HostOp::ProcessMemoryUsage, None, 0, HostResult::AnyRef)
+        }
+        ("aster.process", "cpuUsage") => (HostOp::ProcessCpuUsage, None, 0, HostResult::AnyRef),
+        ("aster.process", "title") => (HostOp::ProcessTitle, None, 0, HostResult::String),
+        ("aster.process", "umask") => (HostOp::ProcessUmask, None, 0, HostResult::I32),
+        // Node-compatible crypto basics.
+        ("aster.crypto", "randomUUID") => (HostOp::CryptoRandomUuid, None, 0, HostResult::String),
+        ("aster.crypto", "timingSafeEqual") => {
+            (HostOp::CryptoTimingSafeEqual, None, 2, HostResult::Bool)
+        }
         _ => return None,
     };
     Some(HostSpec {

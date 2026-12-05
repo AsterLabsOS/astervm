@@ -19,6 +19,7 @@ a set of `.juno` declaration files, one per importable module.
 | `os/path.juno` | `os:path` | `aster.path` | none |
 | `os/process.juno` | `os:process` | `aster.process` | `process.env` for environment access |
 | `os/random.juno` | `os:random` | `aster.random` | none |
+| `os/crypto.juno` | `os:crypto` | `aster.crypto` | none |
 
 The compiler resolves every import through these files. For each declaration it
 looks up the same interface and method in the VM host ABI. If the declaration

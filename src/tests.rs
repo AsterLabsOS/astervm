@@ -802,7 +802,7 @@ fn fs_read_module() -> Module {
     let mut builder = ModuleBuilder::new();
     let import_signature = builder.type_function(&[Type::String], Some(Type::String));
     let main_signature = builder.type_function(&[], Some(Type::I32));
-    builder.import("aster.fs", "read_text", import_signature, 1);
+    builder.import("aster.fs", "readFileSync", import_signature, 1);
     let function = builder.function(main_signature, 4);
 
     let mut asm = Assembler::new();

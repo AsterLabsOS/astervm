@@ -70,6 +70,7 @@ sdk/os/os.juno         aster.os       host OS information
 sdk/os/path.juno       aster.path     path manipulation
 sdk/os/process.juno    aster.process  argv/env/cwd/pid
 sdk/os/random.juno     aster.random   random bytes/numbers
+sdk/os/crypto.juno     aster.crypto   randomUUID/timingSafeEqual
 ```
 
 `HostOp` and `resolve` in `src/host.rs` are the authoritative ABI. Adding a
