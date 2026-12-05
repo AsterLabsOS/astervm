@@ -1,0 +1,10 @@
+[package]
+name = "aster-platform-contract"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.91"
+description = "Platform contract implemented by operating systems that run Aster apps"
+
+[dependencies]
+aster-avm = { path = "../.." }

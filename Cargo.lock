@@ -5,3 +5,18 @@ version = 4
 [[package]]
 name = "aster-avm"
 version = "0.1.0"
+
+[[package]]
+name = "aster-platform-contract"
+version = "0.1.0"
+dependencies = [
+ "aster-avm",
+]
+
+[[package]]
+name = "aster-platform-desktop"
+version = "0.1.0"
+dependencies = [
+ "aster-avm",
+ "aster-platform-contract",
+]

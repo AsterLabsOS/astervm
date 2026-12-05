@@ -10,18 +10,12 @@ repository = "https://github.com/AsterLabsOS/AsterVM"
 [lib]
 doctest = false
 
-[[bin]]
-name = "astervm"
-path = "src/bin/astervm.rs"
-required-features = ["std"]
-
 [features]
 default = []
 # Bytecode assembler, used by tests and fixture builders.
 assembler = []
 # Development fixtures retained for VM tests.
 fixtures = ["assembler"]
-# Desktop runtime: std host services and the `astervm` executable.
-std = []
 
 [workspace]
+members = ["platform/contracts", "platform/desktop"]

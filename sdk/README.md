@@ -1,37 +1,37 @@
 # Juno SDK
 
-The SDK is the developer-facing contract for AVM host capabilities. It is a set
-of `.juno` declaration files, one per importable module:
+The SDK is the developer-facing contract for AsterVM platform capabilities. It is
+a set of `.juno` declaration files, one per importable module.
 
-| File | Import | VM interface | Permission |
-|------|--------|--------------|------------|
+| File | Import | VM interface | Permissions |
+|------|--------|--------------|-------------|
 | `os/ui.juno` | `os:ui` | `aster.ui` | `ui.window` |
 | `os/log.juno` | `os:log` | `aster.log` | `log.write` |
 | `os/notify.juno` | `os:notify` | `aster.notify` | `notifications.post` |
-| `os/fs.juno` | `os:fs` | `aster.fs` | `files.read`, `files.write` |
+| `os/fs.juno` | `os:fs` | `aster.fs` | `files.read`, `files.write`, `files.create`, `files.delete` |
 | `os/clock.juno` | `os:clock` | `aster.clock` | `clock.coarse` |
 | `os/net.juno` | `os:net` | `aster.net` | `network.request` |
+| `os/clipboard.juno` | `os:clipboard` | `aster.clipboard` | `clipboard.read`, `clipboard.write` |
+| `os/location.juno` | `os:location` | `aster.location` | `location.read` |
+| `os/camera.juno` | `os:camera` | `aster.camera` | `camera.capture` |
+| `os/screen.juno` | `os:screen` | `aster.screen` | `screen.capture` |
 
-The compiler resolves every `import` through these files. For each declaration
-it looks up the same interface and method in the target's host catalogue (the
-Aster target mirrors `packages/avm/src/host.rs`). If the declaration does not
-exist in the VM host ABI, compilation fails. If the VM host ABI assigns a
-permission to the method, the package manifest must declare that permission.
+The compiler resolves every import through these files. For each declaration it
+looks up the same interface and method in the VM host ABI. If the declaration
+does not exist in the VM host ABI, compilation fails. If the ABI assigns a
+permission, the package manifest must declare it.
 
-Juno now writes primitive types in lowercase (`number`, `string`, `boolean`,
-`long`, `void`). The legacy spellings (`Int`, `String`, `Bool`, `Long`, `Unit`)
-remain accepted while the existing declarations migrate.
-
-That relationship is deliberate: the SDK describes capabilities, but the VM
-still checks every capability on every call. The compiler is a convenience, not
-a security boundary.
+The SDK describes capabilities; the VM enforces them. A platform can return
+`UNAVAILABLE` for an operation it does not implement, but it cannot bypass the
+VM capability check.
 
 ## Adding a function
 
-1. Add the host operation to `packages/avm/src/host.rs` (`resolve` and `HostOp`).
-2. Implement it in the host that backs the target (kernel, tests, or a service).
-3. Add the matching `extern fn` to the SDK file.
-4. Add or update the permission in the manifest.
+1. Add the operation to `src/host.rs` (`HostOp` and `resolve`).
+2. Add the matching `extern fn` to the SDK file.
+3. Add or reuse the permission in the manifest catalog.
+4. Implement it in `platform/desktop` and in the OS platform (or return
+   `UNAVAILABLE`).
+5. Mirror the ABI entry in the Juno compiler's target table.
 
-An SDK file without a host resolver entry is a compile error, so a developer
-cannot accidentally depend on an unenforced function.
+An SDK file without a host resolver entry is a compile error.

@@ -1,4 +1,4 @@
-#![cfg_attr(not(any(test, feature = "std")), no_std)]
+#![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
 //! Aster Virtual Machine.
@@ -24,8 +24,6 @@ pub mod manifest;
 pub mod memory;
 pub mod package;
 pub mod runtime;
-#[cfg(feature = "std")]
-pub mod stdhost;
 pub mod value;
 
 pub use error::{HostError, TrapCode, VmError};

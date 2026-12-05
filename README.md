@@ -2,95 +2,112 @@
 
 AsterVM is the portable execution environment for Aster applications. It owns the
 bytecode format, verifier, interpreter, host ABI, package/manifest format, and the
-standard Juno SDK. Operating systems provide capability implementations; they do
-not own or fork the VM.
+standard Juno SDK. Operating systems provide services; they do not fork the VM.
 
 ## Layout
 
 ```text
-src/            VM, ISA, assembler, host ABI, package/manifest format
-src/runtime.rs  portable package loader/runner
-src/stdhost.rs  reference desktop host (std)
-src/bin/        `astervm` command-line runner
-sdk/            standard Juno SDK declarations (ui, fs, clock, net, log, notify)
+src/                  VM, ISA, assembler, host ABI, package/manifest format
+src/runtime.rs        portable package loader/runner
+platform/contracts/   `Platform` trait and `ContractHost` manifest adapter
+platform/desktop/     reference std platform and `astervm` runner
+platform/aster/       notes for the Aster OS implementation
+sdk/                  standard Juno SDK declarations
 ```
 
 ## Platform contract
 
-An application never links to the operating system. It imports capability-checked
-host operations. A platform implements one trait:
+Every operating system implements `aster_platform_contract::Platform`:
 
 ```rust
-pub trait Host {
+pub trait Platform {
     fn call(
         &mut self,
+        app: &AppContext<'_>,
         spec: HostSpec,
         args: &[Value],
         ctx: &mut HostContext<'_>,
     ) -> Result<Value, HostError>;
 
-    fn authorize(&mut self, request: &ConsentRequest) -> ConsentDecision {
+    fn authorize(
+        &mut self,
+        app: &AppContext<'_>,
+        request: &ConsentRequest,
+    ) -> ConsentDecision {
         ConsentDecision::Deny
     }
 }
 ```
 
-The VM validates the manifest, package, module, memory limits, and permissions
-before the host is called. An OS can therefore support Aster apps by implementing
-the standard host operations:
+`AppContext` carries the verified manifest:
 
-- `ui.window`
-- `log.write`
-- `clock.coarse`
-- `files.read` / `files.write`
-- `network.request`
-- `notifications.post`
+```rust
+pub struct AppContext<'a> {
+    pub manifest: &'a Manifest,
+}
+```
 
-The manifest catalog already includes the wider capability set (camera,
-microphone, location, clipboard, contacts, calendar, photos, USB, Bluetooth,
-printing, input, automation, accessibility). Adding one to the standard ABI means
-adding a `HostOp`, a `resolve` entry, an SDK declaration, and a host implementation.
+Aster passes that manifest into its kernel policy. Other platforms may ignore it.
+Capability checks still happen in the VM before any platform call.
 
-## SDK
+Platforms implement only what they support and return
+`HostError::UNAVAILABLE` for the rest.
 
-`sdk/os/*.juno` is the developer-facing contract. Juno resolves imports through
-these files and refuses declarations that are not backed by the VM host ABI.
-Because the SDK ships with the VM, every platform exposes the same source API.
+## Standard SDK
+
+```text
+sdk/os/ui.juno         aster.ui       ui.window
+sdk/os/log.juno        aster.log      log.write
+sdk/os/notify.juno     aster.notify   notifications.post
+sdk/os/clock.juno      aster.clock    clock.coarse
+sdk/os/fs.juno         aster.fs       files.read/write/create/delete
+sdk/os/net.juno        aster.net      network.request
+sdk/os/clipboard.juno  aster.clipboard clipboard.read/write
+sdk/os/location.juno   aster.location location.read
+sdk/os/camera.juno     aster.camera   camera.capture
+sdk/os/screen.juno     aster.screen   screen.capture
+```
+
+`HostOp` and `resolve` in `src/host.rs` are the authoritative ABI. Adding a
+standard operation means adding a `HostOp`, a `resolve` entry, an SDK
+declaration, and platform implementations.
 
 ## Running
 
 ```sh
-astervm run app.avmpkg
-astervm run app.avmpkg --data ./app-data
-astervm run app.avmpkg --export main
+cargo run -p aster-platform-desktop --bin astervm -- run app.avmpkg
+cargo run -p aster-platform-desktop --bin astervm -- run app.avmpkg --data ./app-data
+cargo run -p aster-platform-desktop --bin astervm -- run app.avmpkg --export main
 ```
 
-The desktop host stores app files under `<data-root>/data/<app-id>/...`, prints
-logs and notifications to stderr, implements coarse wall-clock time, and returns
-`UNAVAILABLE` for network requests until a platform transport is installed.
-UI calls are accepted and ignored by the headless runner.
+The desktop platform stores app files under `<data-root>/data/<app-id>/...`,
+prints logs and notifications to stderr, implements wall-clock and monotonic
+time, supports plain-HTTP `GET`/`POST`, sandboxes file operations, and returns
+`UNAVAILABLE` for clipboard/location/camera/screen until a native transport is
+installed. UI calls are accepted and ignored by the headless runner.
 
-Build the library without std (for kernels):
-
-```sh
-cargo build --no-default-features
-```
-
-Build the desktop runner:
+Build the VM library without std (for kernels):
 
 ```sh
-cargo run --features std --bin astervm -- run app.avmpkg
+cargo build -p aster-avm
 ```
 
 ## Embedding
 
 ```rust
-use aster_avm::runtime::{run_package, RunOptions};
-use aster_avm::stdhost::DesktopHost;
+use aster_avm::host::CapabilitySet;
+use aster_avm::interp::Vm;
+use aster_avm::runtime::load;
+use aster_platform_contract::ContractHost;
+use aster_platform_desktop::DesktopHost;
 
+let loaded = load(&package_bytes)?;
+let mut capabilities =
+    CapabilitySet::from_manifest_with_grants(&loaded.manifest, &[]);
+let mut vm = Vm::new(loaded.module, Limits::default())?;
 let mut host = DesktopHost::new("./data");
-let code = run_package(&package_bytes, &mut host, RunOptions::default())?;
+let mut platform = ContractHost::new(&mut host, &loaded.manifest);
+let code = vm.run(&loaded.export, &mut capabilities, &mut platform)?;
 ```
 
-The caller can instead construct `Vm` directly for custom scheduling or to reuse
-a loaded module.
+The desktop platform is the reference implementation for other operating systems.

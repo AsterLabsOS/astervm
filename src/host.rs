@@ -19,6 +19,13 @@ pub const PERMISSION_NOTIFICATIONS_POST: &str = "notifications.post";
 pub const PERMISSION_NETWORK_REQUEST: &str = "network.request";
 pub const PERMISSION_FILES_READ: &str = "files.read";
 pub const PERMISSION_FILES_WRITE: &str = "files.write";
+pub const PERMISSION_FILES_CREATE: &str = "files.create";
+pub const PERMISSION_FILES_DELETE: &str = "files.delete";
+pub const PERMISSION_CLIPBOARD_READ: &str = "clipboard.read";
+pub const PERMISSION_CLIPBOARD_WRITE: &str = "clipboard.write";
+pub const PERMISSION_LOCATION_READ: &str = "location.read";
+pub const PERMISSION_CAMERA_CAPTURE: &str = "camera.capture";
+pub const PERMISSION_SCREEN_CAPTURE: &str = "screen.capture";
 
 /// The largest app file the v0.1 host will read or write. The manifest may
 /// tighten this later; the VM and host enforce it independently of the app.
@@ -90,10 +97,22 @@ pub enum HostOp {
     UiPresent,
     NotifyPost,
     NetRequest,
+    NetGet,
+    NetPost,
     ClockCoarseMs,
+    ClockMonotonicMs,
     FsReadText,
     FsWriteText,
     FsExists,
+    FsDelete,
+    FsList,
+    FsSize,
+    FsCreateDir,
+    ClipboardReadText,
+    ClipboardWriteText,
+    LocationGet,
+    CameraCapture,
+    ScreenCapture,
 }
 
 /// Resolve an import name to its one and only host operation.
@@ -159,8 +178,26 @@ pub fn resolve(interface: &str, method: &str) -> Option<HostSpec> {
             1,
             HostResult::I32,
         ),
+        ("aster.net", "get") => (
+            HostOp::NetGet,
+            Some(PERMISSION_NETWORK_REQUEST),
+            1,
+            HostResult::String,
+        ),
+        ("aster.net", "post") => (
+            HostOp::NetPost,
+            Some(PERMISSION_NETWORK_REQUEST),
+            2,
+            HostResult::String,
+        ),
         ("aster.clock", "coarse_ms") => (
             HostOp::ClockCoarseMs,
+            Some(PERMISSION_CLOCK_COARSE),
+            0,
+            HostResult::I64,
+        ),
+        ("aster.clock", "monotonic_ms") => (
+            HostOp::ClockMonotonicMs,
             Some(PERMISSION_CLOCK_COARSE),
             0,
             HostResult::I64,
@@ -178,6 +215,60 @@ pub fn resolve(interface: &str, method: &str) -> Option<HostSpec> {
             HostResult::Unit,
         ),
         ("aster.fs", "exists") => (HostOp::FsExists, Some("files.read"), 1, HostResult::Bool),
+        ("aster.fs", "remove") => (
+            HostOp::FsDelete,
+            Some(PERMISSION_FILES_DELETE),
+            1,
+            HostResult::Bool,
+        ),
+        ("aster.fs", "list") => (
+            HostOp::FsList,
+            Some(PERMISSION_FILES_READ),
+            1,
+            HostResult::String,
+        ),
+        ("aster.fs", "size") => (
+            HostOp::FsSize,
+            Some(PERMISSION_FILES_READ),
+            1,
+            HostResult::I64,
+        ),
+        ("aster.fs", "create_dir") => (
+            HostOp::FsCreateDir,
+            Some(PERMISSION_FILES_CREATE),
+            1,
+            HostResult::Unit,
+        ),
+        ("aster.clipboard", "read_text") => (
+            HostOp::ClipboardReadText,
+            Some(PERMISSION_CLIPBOARD_READ),
+            0,
+            HostResult::String,
+        ),
+        ("aster.clipboard", "write_text") => (
+            HostOp::ClipboardWriteText,
+            Some(PERMISSION_CLIPBOARD_WRITE),
+            1,
+            HostResult::Unit,
+        ),
+        ("aster.location", "get") => (
+            HostOp::LocationGet,
+            Some(PERMISSION_LOCATION_READ),
+            0,
+            HostResult::String,
+        ),
+        ("aster.camera", "capture") => (
+            HostOp::CameraCapture,
+            Some(PERMISSION_CAMERA_CAPTURE),
+            0,
+            HostResult::String,
+        ),
+        ("aster.screen", "capture") => (
+            HostOp::ScreenCapture,
+            Some(PERMISSION_SCREEN_CAPTURE),
+            0,
+            HostResult::String,
+        ),
         _ => return None,
     };
     Some(HostSpec {

@@ -1,0 +1,16 @@
+[package]
+name = "aster-platform-desktop"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.91"
+description = "Reference desktop platform and runner for AsterVM"
+repository = "https://github.com/AsterLabsOS/AsterVM"
+
+[[bin]]
+name = "astervm"
+path = "src/bin/astervm.rs"
+
+[dependencies]
+aster-avm = { path = "../.." }
+aster-platform-contract = { path = "../contracts" }

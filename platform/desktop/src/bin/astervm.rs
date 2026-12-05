@@ -1,7 +1,10 @@
 //! Command-line runner for Aster packages.
 
-use aster_avm::runtime::{RunOptions, RuntimeError};
-use aster_avm::stdhost::DesktopHost;
+use aster_avm::host::CapabilitySet;
+use aster_avm::interp::Vm;
+use aster_avm::runtime::{RunOptions, RuntimeError, load};
+use aster_platform_contract::ContractHost;
+use aster_platform_desktop::DesktopHost;
 use std::path::PathBuf;
 
 fn main() {
@@ -21,32 +24,33 @@ fn run() -> Result<(), String> {
     let mut data_root = std::env::current_dir()
         .map_err(|error| error.to_string())?
         .join(".astervm");
-    let mut export = None;
+    let mut options = RunOptions::default();
     while let Some(flag) = args.next() {
         match flag.as_str() {
             "--data" => {
                 data_root = PathBuf::from(args.next().ok_or_else(usage)?);
             }
             "--export" => {
-                export = Some(args.next().ok_or_else(usage)?);
+                options.export = Some(args.next().ok_or_else(usage)?);
             }
             other => return Err(format!("unknown option '{other}'\n{}", usage())),
         }
     }
     let bytes = std::fs::read(&package_path)
         .map_err(|error| format!("cannot read {package_path}: {error}"))?;
-    let loaded = aster_avm::runtime::load(&bytes).map_err(format_runtime)?;
+    let loaded = load(&bytes).map_err(format_runtime)?;
+    let mut capabilities =
+        CapabilitySet::from_manifest_with_grants(&loaded.manifest, &options.session_grants);
+    let export = options.export.unwrap_or(loaded.export);
+    let mut vm = Vm::new(loaded.module, options.limits).map_err(|error| format!("{error:?}"))?;
     let mut host = DesktopHost::new(data_root);
-    let options = RunOptions {
-        export,
-        ..RunOptions::default()
-    };
-    match aster_avm::runtime::run_loaded(loaded, &mut host, options) {
+    let mut platform = ContractHost::new(&mut host, &loaded.manifest);
+    match vm.run(&export, &mut capabilities, &mut platform) {
         Ok(code) => {
             println!("{code}");
             Ok(())
         }
-        Err(error) => Err(format_runtime(error)),
+        Err(error) => Err(format!("{error:?}")),
     }
 }
 
