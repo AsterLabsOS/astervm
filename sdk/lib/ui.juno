@@ -71,6 +71,8 @@ function __ui_runtime(): Map<string, any> {
     runtime.set("inputs", new Map<string, any>());
     runtime.set("input_values", new Map<string, any>());
     runtime.set("input_carets", new Map<string, any>());
+    runtime.set("input_anchors", new Map<string, any>());
+    runtime.set("clipboard", "");
     runtime.set("focus_id", "");
     runtime.set("app_focused", false);
     runtime.set("next_event", 1);
@@ -313,6 +315,25 @@ function __ui_run_effects(): void {
 // Resolve function components recursively and submit one materialized tree.
 // Child components are evaluated here, in tree order, so hooks stay in a
 // stable order across renders.
+function __ui_saved_position(
+  map_name: string,
+  state_key: string,
+  length: number,
+  fallback: number
+): number {
+  const runtime = __ui_runtime();
+  const map: Map<string, any> = runtime.get(map_name);
+  const saved = map.get(state_key);
+  if (saved == null) {
+    return fallback;
+  }
+  const position: number = saved;
+  if (position < 0 || position > length) {
+    return fallback;
+  }
+  return position;
+}
+
 function __ui_register_input(
   element: Map<string, any>,
   props: Map<string, any>,
@@ -337,17 +358,23 @@ function __ui_register_input(
   }
   record.set("value", current);
   props.set("value", current);
-  let caret: number = current.length;
-  const carets: Map<string, any> = runtime.get("input_carets");
-  const saved_caret = carets.get(state_key);
-  if (saved_caret != null) {
-    const position: number = saved_caret;
-    if (position >= 0 && position <= current.length) {
-      caret = position;
-    }
-  }
+  let caret: number = __ui_saved_position(
+    "input_carets",
+    state_key,
+    current.length,
+    current.length
+  );
   record.set("caret", caret);
   props.set("caret", caret);
+  let anchor: number = __ui_saved_position(
+    "input_anchors",
+    state_key,
+    current.length,
+    caret
+  );
+  record.set("anchor", anchor);
+  props.set("selection_start", caret < anchor ? caret : anchor);
+  props.set("selection_end", caret < anchor ? anchor : caret);
   const placeholder = props.get("placeholder");
   if (placeholder != null) {
     record.set("placeholder", `${placeholder}`);
@@ -514,6 +541,34 @@ function __ui_focus_next(): void {
   runtime.set("focus_id", `${focusables.get(`${next}`)}`);
 }
 
+function __ui_commit_input(
+  record: Map<string, any>,
+  next: string,
+  caret: number,
+  anchor: number,
+  edited: boolean
+): void {
+  const runtime = __ui_runtime();
+  const state = `${record.get("state")}`;
+  record.set("caret", caret);
+  record.set("anchor", anchor);
+  const carets: Map<string, any> = runtime.get("input_carets");
+  carets.set(state, caret);
+  const anchors: Map<string, any> = runtime.get("input_anchors");
+  anchors.set(state, anchor);
+  if (!edited) {
+    return;
+  }
+  record.set("value", next);
+  const values: Map<string, any> = runtime.get("input_values");
+  values.set(state, next);
+  const change = record.get("change");
+  if (change != null && __ui_is_function(change)) {
+    const callback: __UiValueCallback = change;
+    callback(next);
+  }
+}
+
 function __ui_edit_input(focus_id: string, value: string): void {
   const runtime = __ui_runtime();
   const inputs: Map<string, any> = runtime.get("inputs");
@@ -530,50 +585,96 @@ function __ui_edit_input(focus_id: string, value: string): void {
   if (caret > current.length) {
     caret = current.length;
   }
+  let anchor: number = record.get("anchor") ?? caret;
+  if (anchor < 0) {
+    anchor = 0;
+  }
+  if (anchor > current.length) {
+    anchor = current.length;
+  }
+  let start: number = caret < anchor ? caret : anchor;
+  let end: number = caret < anchor ? anchor : caret;
   let next: string = current;
   let edited = false;
-  if (value == "left") {
+
+  if (value == "ctrl+a") {
+    anchor = 0;
+    caret = current.length;
+  } else if (value == "left") {
     if (caret > 0) {
       caret -= 1;
     }
+    anchor = caret;
   } else if (value == "right") {
+    if (caret < current.length) {
+      caret += 1;
+    }
+    anchor = caret;
+  } else if (value == "shift+left") {
+    if (caret > 0) {
+      caret -= 1;
+    }
+  } else if (value == "shift+right") {
     if (caret < current.length) {
       caret += 1;
     }
   } else if (value == "home") {
     caret = 0;
+    anchor = 0;
   } else if (value == "end") {
     caret = current.length;
+    anchor = caret;
+  } else if (value == "shift+home") {
+    caret = 0;
+  } else if (value == "shift+end") {
+    caret = current.length;
   } else if (value == "backspace") {
-    if (caret > 0) {
+    if (start != end) {
+      next = current.substring(0, start) + current.substring(end);
+      caret = start;
+      anchor = start;
+      edited = true;
+    } else if (caret > 0) {
       next = current.substring(0, caret - 1) + current.substring(caret);
       caret -= 1;
+      anchor = caret;
       edited = true;
     }
   } else if (value == "delete") {
-    if (caret < current.length) {
+    if (start != end) {
+      next = current.substring(0, start) + current.substring(end);
+      caret = start;
+      anchor = start;
+      edited = true;
+    } else if (caret < current.length) {
       next = current.substring(0, caret) + current.substring(caret + 1);
       edited = true;
     }
+  } else if (value == "ctrl+c" || value == "ctrl+x") {
+    if (start != end) {
+      runtime.set("clipboard", current.substring(start, end));
+      if (value == "ctrl+x") {
+        next = current.substring(0, start) + current.substring(end);
+        caret = start;
+        anchor = start;
+        edited = true;
+      }
+    }
+  } else if (value == "ctrl+v") {
+    const clip: string = `${runtime.get("clipboard") ?? ""}`;
+    if (clip.length > 0) {
+      next = current.substring(0, start) + clip + current.substring(end);
+      caret = start + clip.length;
+      anchor = caret;
+      edited = true;
+    }
   } else if (value.length == 1) {
-    next = current.substring(0, caret) + value + current.substring(caret);
-    caret += value.length;
+    next = current.substring(0, start) + value + current.substring(end);
+    caret = start + value.length;
+    anchor = caret;
     edited = true;
   }
-  record.set("caret", caret);
-  const carets: Map<string, any> = runtime.get("input_carets");
-  carets.set(`${record.get("state")}`, caret);
-  if (!edited) {
-    return;
-  }
-  record.set("value", next);
-  const values: Map<string, any> = runtime.get("input_values");
-  values.set(`${record.get("state")}`, next);
-  const change = record.get("change");
-  if (change != null && __ui_is_function(change)) {
-    const callback: __UiValueCallback = change;
-    callback(next);
-  }
+  __ui_commit_input(record, next, caret, anchor, edited);
 }
 
 function __ui_dispatch_event(event: any): void {
