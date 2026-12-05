@@ -863,3 +863,18 @@ fn app_paths_are_confined_to_the_app_data_directory() {
     assert!(app_data_path("com.example.app", "/etc/passwd").is_none());
     assert!(app_data_path("../escape", "app://data/file").is_none());
 }
+
+#[test]
+fn account_and_asset_imports_require_their_permissions() {
+    use crate::host::{HostOp, resolve};
+
+    let homedir = resolve("aster.os", "homedir").expect("homedir import");
+    assert_eq!(homedir.permission, Some("account.read"));
+    let user_info = resolve("aster.os", "userInfo").expect("userInfo import");
+    assert_eq!(user_info.permission, Some("account.read"));
+
+    let asset = resolve("aster.assets", "getPackageAsset").expect("asset import");
+    assert_eq!(asset.op, HostOp::AssetGet);
+    assert_eq!(asset.permission, Some("assets.read"));
+    assert_eq!(asset.params, 1);
+}

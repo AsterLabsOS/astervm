@@ -27,6 +27,8 @@ pub const PERMISSION_LOCATION_READ: &str = "location.read";
 pub const PERMISSION_CAMERA_CAPTURE: &str = "camera.capture";
 pub const PERMISSION_SCREEN_CAPTURE: &str = "screen.capture";
 pub const PERMISSION_PROCESS_ENV: &str = "process.env";
+pub const PERMISSION_ACCOUNT_READ: &str = "account.read";
+pub const PERMISSION_ASSETS_READ: &str = "assets.read";
 
 /// The largest app file the v0.1 host will read or write. The manifest may
 /// tighten this later; the VM and host enforce it independently of the app.
@@ -68,6 +70,8 @@ pub const PERMISSION_CATALOG: &[&str] = &[
     "automation.control",
     "accessibility.control",
     PERMISSION_PROCESS_ENV,
+    PERMISSION_ACCOUNT_READ,
+    PERMISSION_ASSETS_READ,
 ];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -107,6 +111,7 @@ pub enum HostOp {
     FsReadText,
     FsWriteText,
     FsExists,
+    AssetGet,
     FsDelete,
     FsCreateDir,
     ClipboardReadText,
@@ -297,7 +302,12 @@ pub fn resolve(interface: &str, method: &str) -> Option<HostSpec> {
         ("aster.os", "platform") => (HostOp::OsPlatform, None, 0, HostResult::String),
         ("aster.os", "arch") => (HostOp::OsArch, None, 0, HostResult::String),
         ("aster.os", "hostname") => (HostOp::OsHostname, None, 0, HostResult::String),
-        ("aster.os", "homedir") => (HostOp::OsHomedir, None, 0, HostResult::String),
+        ("aster.os", "homedir") => (
+            HostOp::OsHomedir,
+            Some(PERMISSION_ACCOUNT_READ),
+            0,
+            HostResult::String,
+        ),
         ("aster.os", "tmpdir") => (HostOp::OsTmpdir, None, 0, HostResult::String),
         ("aster.os", "uptime") => (HostOp::OsUptime, None, 0, HostResult::I64),
         ("aster.os", "cpus") => (HostOp::OsCpus, None, 0, HostResult::AnyRef),
@@ -430,7 +440,20 @@ pub fn resolve(interface: &str, method: &str) -> Option<HostSpec> {
         // Node-compatible os surface.
         ("aster.os", "totalmem") => (HostOp::OsTotalMemory, None, 0, HostResult::I64),
         ("aster.os", "freemem") => (HostOp::OsFreeMemory, None, 0, HostResult::I64),
-        ("aster.os", "userInfo") => (HostOp::OsUserInfo, None, 0, HostResult::AnyRef),
+        ("aster.os", "userInfo") => (
+            HostOp::OsUserInfo,
+            Some(PERMISSION_ACCOUNT_READ),
+            0,
+            HostResult::AnyRef,
+        ),
+        // Assets are package-local and read-on-demand: the app asks for one
+        // key and receives only that asset, never the whole package payload.
+        ("aster.assets", "getPackageAsset") => (
+            HostOp::AssetGet,
+            Some(PERMISSION_ASSETS_READ),
+            1,
+            HostResult::String,
+        ),
         ("aster.os", "release") => (HostOp::OsRelease, None, 0, HostResult::String),
         ("aster.os", "type") => (HostOp::OsType, None, 0, HostResult::String),
         ("aster.os", "machine") => (HostOp::OsMachine, None, 0, HostResult::String),

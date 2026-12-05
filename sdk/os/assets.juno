@@ -1,0 +1,6 @@
+// assets: read-only files bundled inside the app package.
+//
+// The package is loaded as bytecode; assets are not unpacked with it. Each
+// call returns only the requested asset, and only to the app that owns it.
+
+extern function getPackageAsset(key: string): string;
