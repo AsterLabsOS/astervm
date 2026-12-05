@@ -484,6 +484,12 @@ export function run(root: any): void {
     if (event == null || __ui_kind_of(event) == 5) {
       return;
     }
+    if (__ui_is_array(event)) {
+      const list: any[] = event;
+      if (list.length > 0 && `${list[0]}` == "close") {
+        return;
+      }
+    }
     __ui_dispatch(event);
   }
 }
