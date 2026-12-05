@@ -1,0 +1,27 @@
+[package]
+name = "aster-avm"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.91"
+description = "Portable Aster Virtual Machine, package format, host ABI, and standard SDK"
+repository = "https://github.com/AsterLabsOS/AsterVM"
+
+[lib]
+doctest = false
+
+[[bin]]
+name = "astervm"
+path = "src/bin/astervm.rs"
+required-features = ["std"]
+
+[features]
+default = []
+# Bytecode assembler, used by tests and fixture builders.
+assembler = []
+# Development fixtures retained for VM tests.
+fixtures = ["assembler"]
+# Desktop runtime: std host services and the `astervm` executable.
+std = []
+
+[workspace]

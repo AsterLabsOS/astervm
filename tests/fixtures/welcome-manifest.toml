@@ -1,0 +1,23 @@
+manifest-version = 1
+id = "com.aster.welcome"
+name = "Welcome"
+version = "1.0.0"
+publisher = "Aster"
+publisher-key = "development"
+entry = "app.main"
+runtime = "avm1"
+min-os = "0.1"
+description = "The first AVM application. It has no native code and no special privileges."
+maximum-memory = 16777216
+
+[[permissions]]
+kind = "ui.window"
+reason = "Draw its own window"
+
+[[permissions]]
+kind = "log.write"
+reason = "Write diagnostics to the developer console"
+
+[[permissions]]
+kind = "notifications.post"
+reason = "Show a welcome notification"
