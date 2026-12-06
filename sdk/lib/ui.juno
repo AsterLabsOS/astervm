@@ -541,6 +541,33 @@ export function run(root: any): void {
   }
 }
 
+function __ui_is_space(ch: string): boolean {
+  return ch == " " || ch == "\t" || ch == "\n";
+}
+
+function __ui_previous_word(text: string, index: number): number {
+  let cursor: number = index;
+  while (cursor > 0 && __ui_is_space(text.substring(cursor - 1, cursor))) {
+    cursor -= 1;
+  }
+  while (cursor > 0 && !__ui_is_space(text.substring(cursor - 1, cursor))) {
+    cursor -= 1;
+  }
+  return cursor;
+}
+
+function __ui_next_word(text: string, index: number): number {
+  const length: number = text.length;
+  let cursor: number = index;
+  while (cursor < length && !__ui_is_space(text.substring(cursor, cursor + 1))) {
+    cursor += 1;
+  }
+  while (cursor < length && __ui_is_space(text.substring(cursor, cursor + 1))) {
+    cursor += 1;
+  }
+  return cursor;
+}
+
 function __ui_focus_next(): void {
   const runtime = __ui_runtime();
   const focusables: Map<string, any> = runtime.get("focusables");
@@ -652,6 +679,16 @@ function __ui_edit_input(focus_id: string, value: string): void {
     caret = 0;
   } else if (value == "shift+end") {
     caret = current.length;
+  } else if (value == "ctrl+left" || value == "ctrl+shift+left") {
+    caret = __ui_previous_word(current, caret);
+    if (value == "ctrl+left") {
+      anchor = caret;
+    }
+  } else if (value == "ctrl+right" || value == "ctrl+shift+right") {
+    caret = __ui_next_word(current, caret);
+    if (value == "ctrl+right") {
+      anchor = caret;
+    }
   } else if (value == "backspace") {
     if (start != end) {
       const head: string = current.substring(0, start);
@@ -721,6 +758,10 @@ function __ui_edit_input(focus_id: string, value: string): void {
     value == "shift+right" ||
     value == "shift+home" ||
     value == "shift+end" ||
+    value == "ctrl+left" ||
+    value == "ctrl+right" ||
+    value == "ctrl+shift+left" ||
+    value == "ctrl+shift+right" ||
     value == "backspace" ||
     value == "delete" ||
     value == "ctrl+a" ||
