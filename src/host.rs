@@ -136,6 +136,7 @@ pub enum HostOp {
     OsTotalMemory,
     OsFreeMemory,
     OsCpus,
+    SystemInfo,
     OsUserInfo,
     AccountCurrent,
     PathJoin,
@@ -476,6 +477,8 @@ pub fn resolve(interface: &str, method: &str) -> Option<HostSpec> {
         ("aster.path", "toNamespacedPath") => {
             (HostOp::PathToNamespaced, None, 1, HostResult::String)
         }
+        // Physical component inventory for the system-information app.
+        ("aster.hardware", "info") => (HostOp::SystemInfo, None, 0, HostResult::AnyRef),
         // Node-compatible os surface.
         ("aster.os", "totalmem") => (HostOp::OsTotalMemory, None, 0, HostResult::I64),
         ("aster.os", "freemem") => (HostOp::OsFreeMemory, None, 0, HostResult::I64),
