@@ -83,10 +83,14 @@ impl Platform for DesktopHost {
                 Ok(Value::Unit)
             }
             HostOp::UiWidth => Ok(Value::I32(
-                self.ui_content.map(|content| content.0).unwrap_or(self.width),
+                self.ui_content
+                    .map(|content| content.0)
+                    .unwrap_or(self.width),
             )),
             HostOp::UiHeight => Ok(Value::I32(
-                self.ui_content.map(|content| content.1).unwrap_or(self.height),
+                self.ui_content
+                    .map(|content| content.1)
+                    .unwrap_or(self.height),
             )),
             HostOp::UiWindow => {
                 let title = context.string(args[0])?.to_string();
@@ -182,7 +186,8 @@ impl Platform for DesktopHost {
                     Value::Ref(reference) => context
                         .heap
                         .kind(reference)
-                        .map_err(|_| HostError::INTERNAL)? as i32,
+                        .map_err(|_| HostError::INTERNAL)?
+                        as i32,
                 };
                 Ok(Value::I32(kind))
             }
